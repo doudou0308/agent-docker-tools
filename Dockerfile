@@ -1,4 +1,4 @@
-FROM public.ecr.aws/docker/library/debian:13-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+FROM docker.io/library/debian:13-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
 
 ARG PIP_INDEX_URL=https://pypi.org/simple
 
