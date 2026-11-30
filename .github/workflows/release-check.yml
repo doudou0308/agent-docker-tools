@@ -34,8 +34,9 @@ jobs:
       - run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core"
           docker compose build --pull --no-cache
-      - name: Check core image and host handshake
+      - name: Start core container and check host handshake
         run: |
+          set -x
           cd "$RUNNER_TEMP/agent-docker-tools-core"
           mkdir -p samples
           printf 'core smoke test\n' > samples/sample.txt
@@ -46,7 +47,11 @@ jobs:
           docker run --rm --network host \
             --entrypoint /opt/tools/ghidra-mcp/venv/bin/python agent-docker-tools:local \
             /opt/tools/ghidra-mcp/healthcheck.py --sse-only
-          docker compose exec -T agent sh -ec '
+      - name: Check licenses, read-only mounts and report output
+        run: |
+          set -x
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          docker compose exec -T agent sh -exc '
             test -r /opt/tools/ghidra/LICENSE
             test -r /usr/share/doc/ghidra-mcp/copyright
             test -r /usr/share/doc/ghidra-mcp/NOTICE
@@ -55,6 +60,11 @@ jobs:
             file /root/challenges/sample.txt > /root/ctf-solutions/sample-report.txt
           '
           grep -F 'text' ctf-solutions/sample-report.txt
+      - name: Check clean shutdown
+        run: |
+          set -x
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          container=$(docker compose ps -q agent)
           docker compose stop
           test "$(docker inspect "$container" --format '{{.State.ExitCode}}')" = 0
       - name: Check debug override
