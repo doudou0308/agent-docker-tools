@@ -24,6 +24,7 @@ FILES = {
     "docker/licenses/ghidra-mcp.NOTICE": "docker/licenses/ghidra-mcp.NOTICE",
     "docker/stop-children.sh": "docker/stop-children.sh",
     "scripts/rexec.py": "scripts/rexec.py",
+    "scripts/sample_info.py": "scripts/sample_info.py",
 }
 
 

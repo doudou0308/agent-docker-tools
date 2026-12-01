@@ -24,6 +24,12 @@ cat ctf-solutions/hello-report.txt
 
 从宿主机编辑脚本，在容器内把报告写入输出目录。样本和报告都排除在镜像构建上下文之外。
 
+在宿主机运行下面的命令，可把前面示例文件的文件名、字节数和 SHA-256 保存为 JSON，供另一台机器核对样本。
+
+~~~sh
+python3 scripts/sample_info.py samples/hello.txt > ctf-solutions/hello.json
+~~~
+
 ## 连接 IDE
 
 把 [工作区 MCP 配置](agent-work/.mcp.json)加载到支持 MCP 的 IDE。GhidraMCP 连接指向 Docker 宿主机的 `http://127.0.0.1:8766/sse`。容器内的 Ghidra REST 使用 `127.0.0.1:8089`。Chrome DevTools 连接由 IDE 在宿主机通过 `npx` 启动，使用独立的无头浏览器会话。
