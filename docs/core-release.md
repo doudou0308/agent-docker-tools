@@ -23,6 +23,12 @@ cat ctf-solutions/adt-example.txt
 
 在宿主机可用 `python3 scripts/rexec.py sh 'file /root/challenges/adt-example.txt'` 调用容器中的命令。
 
+在宿主机运行下面的命令，可把前面示例文件的文件名、字节数和 SHA-256 保存为 JSON，供另一台机器核对样本。
+
+~~~sh
+python3 scripts/sample_info.py samples/adt-example.txt > ctf-solutions/adt-example.json
+~~~
+
 ## IDE 和调试
 
 将 [MCP 配置](agent-work/.mcp.json)载入 IDE。GhidraMCP 的 SSE 地址为 `http://127.0.0.1:8766/sse`，只在 Docker 宿主机回环地址发布。若 IDE 与 Docker 不在同一台机器，可在 IDE 所在机器建立 SSH 转发。

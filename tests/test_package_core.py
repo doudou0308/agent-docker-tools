@@ -25,6 +25,7 @@ class CorePackageTests(unittest.TestCase):
             "docker/stop-children.sh",
             "samples/.gitkeep",
             "scripts/rexec.py",
+            "scripts/sample_info.py",
         }
         known_notice_hashes = {
             "docker/licenses/ghidra-mcp.LICENSE": "dc7fb54997c081b5bc3a9de54d90fe7290b8db7a0bb0df3c18c75832aed5a3f1",
