@@ -18,7 +18,7 @@ class SampleReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "-sample with spaces"
             for contents, mime_type in ((b"plain text\n", "text/plain"),
-                                        (bytes(range(32)), "application/octet-stream")):
+                                        (b"\x00\x80\x00\xff", "application/octet-stream")):
                 with self.subTest(mime_type=mime_type):
                     path.write_bytes(contents)
                     data = subprocess.check_output([sys.executable, SCRIPT, "--identify", path])

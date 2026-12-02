@@ -34,7 +34,7 @@ def open_sample(path):
     def open_without_blocking(name, flags):
         return os.open(name, flags | getattr(os, "O_NONBLOCK", 0))
 
-    stream = open(path, "rb", opener=open_without_blocking)
+    stream = open(path, "rb", buffering=0, opener=open_without_blocking)
     try:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise OSError(f"expected a regular file: {path}")
@@ -61,25 +61,29 @@ def inspect_sample(path, *, identify=False):
                 break
             digest.update(block)
             size += len(block)
+        if identify:
+            stream.seek(0)
+            mime_type = identify_mime(stream)
     report = {"name": path.name, "size_bytes": size, "sha256": digest.hexdigest()}
     if identify:
-        report["mime_type"] = identify_mime(prefix)
+        report["mime_type"] = mime_type
         architecture = elf_architecture(prefix)
         if architecture is not None:
             report["architecture"] = architecture
     return report
 
 
-def identify_mime(prefix):
+def identify_mime(stream):
     try:
         result = subprocess.run(
-            ["file", "-b", "--mime-type", "-"], input=prefix, capture_output=True,
+            ["file", "-E", "-b", "--mime-type", "-P", f"bytes={PROBE_SIZE}", "-"],
+            stdin=stream, capture_output=True,
             check=True, timeout=10,
         )
     except FileNotFoundError as error:
         raise OSError("file identification requires the 'file' command") from error
     except subprocess.CalledProcessError as error:
-        message = error.stderr.decode("utf-8", errors="replace").strip()
+        message = (error.stderr or error.stdout).decode("utf-8", errors="replace").strip()
         raise OSError(f"file identification failed: {message or error.returncode}") from error
     except subprocess.TimeoutExpired as error:
         raise OSError("file identification timed out") from error
