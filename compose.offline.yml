@@ -1,0 +1,21 @@
+name: agent-docker-tools-offline
+
+services:
+  offline:
+    image: agent-docker-tools-offline:local
+    build:
+      context: .
+      dockerfile: Dockerfile.offline
+      args:
+        http_proxy: "${ADT_BUILD_HTTP_PROXY:-}"
+        https_proxy: "${ADT_BUILD_HTTPS_PROXY:-}"
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    volumes:
+      - ./samples:/samples:ro
+      - ./scripts:/scripts:ro
+      - ./ctf-solutions:/reports

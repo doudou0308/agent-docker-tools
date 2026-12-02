@@ -19,6 +19,17 @@ jobs:
           docker compose config --quiet
           docker compose -f docker-compose.yml -f docker-compose.debug.yml config --quiet
 
+  offline-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check offline reports from the standalone archive
+        run: |
+          python3 scripts/package_core.py "$RUNNER_TEMP/agent-docker-tools-core.zip"
+          unzip -q "$RUNNER_TEMP/agent-docker-tools-core.zip" -d "$RUNNER_TEMP"
+          bash tests/test_offline.sh "$RUNNER_TEMP/agent-docker-tools-core"
+
   core-smoke:
     needs: checks
     runs-on: ubuntu-latest
@@ -60,6 +71,15 @@ jobs:
             file --brief --mime-type /root/challenges/sample.txt > /root/ctf-solutions/sample-report.txt
           '
           grep -Fx 'text/plain' ctf-solutions/sample-report.txt
+      - name: Compare core and offline reports
+        run: |
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          docker compose -f compose.offline.yml build offline
+          docker compose exec -T agent python3 /root/scripts/sample_info.py \
+            --identify /root/challenges/sample.txt > "$RUNNER_TEMP/core-report.json"
+          docker compose -f compose.offline.yml run --rm -T offline \
+            --identify /samples/sample.txt > "$RUNNER_TEMP/offline-report.json"
+          diff -u "$RUNNER_TEMP/core-report.json" "$RUNNER_TEMP/offline-report.json"
       - name: Check clean shutdown
         run: |
           set -x
