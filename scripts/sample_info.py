@@ -123,37 +123,76 @@ def format_markdown(report):
     return "\n".join(lines)
 
 
-def write_report(output, sample, contents):
+def ensure_distinct_output(output, sample):
     try:
         if output.samefile(sample):
             raise OSError(f"report path refers to the sample: {output}")
     except FileNotFoundError:
         pass
+
+
+def write_report(output, lines):
+    if output is None:
+        for line in lines:
+            print(line)
+        return
     stream = NamedTemporaryFile(mode="w", encoding="utf-8", errors="backslashreplace", newline="\n",
                                 dir=output.parent, prefix=f".{output.name}.", delete=False)
     temporary = Path(stream.name)
     try:
         with stream:
-            stream.write(contents + "\n")
+            for line in lines:
+                stream.write(line + "\n")
         os.replace(temporary, output)
     finally:
         temporary.unlink(missing_ok=True)
 
 
+def report_directory(directory, output, *, identify):
+    if output is not None and output.parent.resolve() == directory.resolve():
+        raise OSError(f"batch output must be outside the input directory: {output}")
+    samples = sorted(directory.iterdir(), key=lambda path: path.name)
+    failed = False
+
+    def lines():
+        nonlocal failed
+        for sample in samples:
+            try:
+                mode = sample.lstat().st_mode
+                if stat.S_ISDIR(mode) or stat.S_ISLNK(mode):
+                    continue
+                report = inspect_sample(sample, identify=identify)
+            except OSError as error:
+                failed = True
+                report = {"name": sample.name, "error": error.strerror or str(error)}
+            yield json.dumps(report)
+
+    write_report(output, lines())
+    return int(failed)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sample", type=Path)
+    parser.add_argument("--batch", action="store_true",
+                        help="inspect a directory's immediate files and write one JSON record per line")
     parser.add_argument("--identify", action="store_true", help="include a MIME type (requires file)")
     parser.add_argument("--format", choices=("json", "markdown"), default="json",
                         help="report format (Markdown includes identification)")
     parser.add_argument("--output", type=Path, help="write the report to a file instead of stdout")
     args = parser.parse_args()
+    if args.batch and args.format == "markdown":
+        parser.error("--batch writes JSON Lines and cannot be used with Markdown")
     try:
-        report = inspect_sample(args.sample, identify=args.identify or args.format == "markdown")
-        contents = format_markdown(report) if args.format == "markdown" else json.dumps(report)
-        if args.output is None:
-            print(contents)
+        if args.batch:
+            status = report_directory(args.sample, args.output, identify=args.identify)
         else:
-            write_report(args.output, args.sample, contents)
+            report = inspect_sample(args.sample, identify=args.identify or args.format == "markdown")
+            contents = format_markdown(report) if args.format == "markdown" else json.dumps(report)
+            if args.output is not None:
+                ensure_distinct_output(args.output, args.sample)
+            write_report(args.output, (contents,))
+            status = 0
     except OSError as error:
         parser.exit(1, f"{error}\n")
+    parser.exit(status)

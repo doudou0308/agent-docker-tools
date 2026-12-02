@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +14,54 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sample_info.py"
 
 
 class SampleReportTests(unittest.TestCase):
+    def test_batch_orders_files_and_skips_nested_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            samples = root / "samples"
+            samples.mkdir()
+            (samples / "z.txt").write_bytes(b"z")
+            (samples / "a file.txt").write_bytes(b"a")
+            (samples / "nested").mkdir()
+            (samples / "nested" / "ignored.txt").write_bytes(b"ignored")
+            if os.name != "nt":
+                (samples / "sample link").symlink_to("a file.txt")
+            output = root / "report.jsonl"
+            stdout = subprocess.check_output([sys.executable, SCRIPT, "--batch", samples])
+            records = [json.loads(line) for line in stdout.splitlines()]
+            self.assertEqual([record["name"] for record in records], ["a file.txt", "z.txt"])
+            self.assertTrue(all("sha256" in record for record in records))
+            subprocess.run([sys.executable, SCRIPT, "--batch", samples, "--output", output], check=True)
+            self.assertEqual(output.read_bytes().splitlines(), stdout.splitlines())
+
+    def test_batch_rejects_output_inside_samples(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sample = root / "sample"
+            sample.write_bytes(b"abc")
+            result = subprocess.run([sys.executable, SCRIPT, "--batch", root, "--output", sample],
+                                    capture_output=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(b"outside the input directory", result.stderr)
+            self.assertEqual(sample.read_bytes(), b"abc")
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO fixture requires POSIX")
+    def test_batch_preserves_partial_report_and_returns_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            samples = root / "samples"
+            samples.mkdir()
+            os.mkfifo(samples / "a-pipe")
+            (samples / "z-file").write_bytes(b"abc")
+            output = root / "report.jsonl"
+            result = subprocess.run([sys.executable, SCRIPT, "--batch", samples, "--output", output],
+                                    timeout=5)
+            self.assertEqual(result.returncode, 1)
+            first, second = [json.loads(line) for line in output.read_text().splitlines()]
+            self.assertEqual(first["name"], "a-pipe")
+            self.assertIn("regular file", first["error"])
+            self.assertEqual(second["name"], "z-file")
+            self.assertEqual(second["size_bytes"], 3)
+
     @unittest.skipUnless(shutil.which("file"), "file is needed for MIME identification")
     def test_cli_identifies_text_and_opaque_data(self):
         with tempfile.TemporaryDirectory() as directory:
