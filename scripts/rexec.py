@@ -15,7 +15,8 @@ def run(cmd: str, workdir: str = WORK_DIR, timeout: float = 300) -> subprocess.C
     return subprocess.run(
         ["docker", "exec", "-w", workdir, CONTAINER, "bash", "-c", cmd],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
     )
 
@@ -38,7 +39,8 @@ def _exit_status(returncode: int) -> int:
 def _copy(source: str, destination: str, success_message: str):
     try:
         result = subprocess.run(
-            ["docker", "cp", "--", source, destination], capture_output=True, text=True, timeout=30
+            ["docker", "cp", "--", source, destination],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=30,
         )
     except subprocess.TimeoutExpired as exc:
         return 124, f"[rexec] CP ERROR: {exc}"

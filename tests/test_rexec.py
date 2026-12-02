@@ -48,7 +48,7 @@ class RexecTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout, result.stderr), (7, "output", "error"))
         execute.assert_called_once_with(
             ["docker", "exec", "-w", "/root/path with spaces", rexec.CONTAINER, "bash", "-c", command],
-            capture_output=True, text=True, timeout=300,
+            capture_output=True, encoding="utf-8", errors="replace", timeout=300,
         )
 
     @patch("scripts.rexec.subprocess.run", side_effect=subprocess.TimeoutExpired([], 300))
