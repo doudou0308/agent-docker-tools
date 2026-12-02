@@ -51,7 +51,8 @@ def package(output: Path) -> str:
             for name, content in sorted(contents.items()):
                 entry = ZipInfo(f"{ARCHIVE_ROOT}/{name}")
                 entry.create_system = 3
-                entry.external_attr = 0o100644 << 16
+                mode = 0o755 if content.startswith(b"#!") else 0o644
+                entry.external_attr = (0o100000 | mode) << 16
                 archive.writestr(entry, content, compress_type=ZIP_DEFLATED, compresslevel=9)
         checksum = hashlib.sha256(temporary.read_bytes()).hexdigest()
         os.replace(temporary, output)

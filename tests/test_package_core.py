@@ -44,6 +44,9 @@ class CorePackageTests(unittest.TestCase):
             with ZipFile(output) as archive:
                 self.assertIsNone(archive.testzip())
                 self.assertCountEqual(archive.namelist(), [f"agent-docker-tools-core/{path}" for path in expected])
+                for entry in archive.infolist():
+                    expected_mode = 0o755 if archive.read(entry).startswith(b"#!") else 0o644
+                    self.assertEqual(entry.external_attr >> 16, 0o100000 | expected_mode, entry.filename)
                 root = "agent-docker-tools-core/"
                 self.assertEqual(archive.read(root + "compose.yml"), archive.read(root + "docker-compose.yml"))
                 for path, digest in known_notice_hashes.items():
