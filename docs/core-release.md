@@ -93,7 +93,7 @@ docker compose -f compose.yml -f docker-compose.debug.yml up --wait --wait-timeo
 
 可在解压目录的 `.env` 中指定 `ADT_BUILD_HTTP_PROXY`、`ADT_BUILD_HTTPS_PROXY` 和 `ADT_PIP_INDEX_URL`。置空代理变量可以显式禁用构建代理。
 
-核心容器默认使用内部网络，内存、CPU 和进程数的上限分别为 8 GiB、4 和 512。可通过 `ADT_MEM_LIMIT`、`ADT_CPUS`、`ADT_PIDS_LIMIT` 调整。Ghidra REST 与 MCP SSE 共用 180 秒启动预算。用 `ADT_READY_TIMEOUT` 调整预算时，同时更新 Compose 的 `--wait-timeout`。
+核心容器只连接内部网络。宿主机通过 `mcp-relay` 在回环地址访问 GhidraMCP。核心容器的内存、CPU 和进程数上限分别为 8 GiB、4 和 512。可通过 `ADT_MEM_LIMIT`、`ADT_CPUS`、`ADT_PIDS_LIMIT` 调整。Ghidra REST 与 MCP SSE 共用 180 秒启动预算。用 `ADT_READY_TIMEOUT` 调整预算时，同时更新 Compose 的 `--wait-timeout`。
 
 ## 许可证和依赖来源
 

@@ -68,7 +68,7 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 
 ## 按需调试和调用脚本
 
-默认容器使用内部网络，核心 MCP 端口仅发布到宿主机回环地址。容器移除全部 Linux capabilities，启用 `no-new-privileges`，并限制内存、CPU 和进程数。需要将调试器附加到容器进程时，加载调试覆盖文件以增加 `SYS_PTRACE`。
+核心容器只连接内部网络。独立的 `mcp-relay` 服务把 GhidraMCP 转发到宿主机回环地址。两项服务都移除全部 Linux capabilities、启用 `no-new-privileges`，并限制内存、CPU 和进程数。需要将调试器附加到核心容器进程时，加载调试覆盖文件以增加 `SYS_PTRACE`。
 
 ~~~sh
 docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240

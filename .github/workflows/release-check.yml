@@ -94,8 +94,10 @@ jobs:
           printf 'A plain text fixture for the release check.\n' > samples/sample.txt
           docker compose up --no-build --wait --wait-timeout 240
           container=$(docker compose ps -q agent)
-          test "$(docker compose port agent 8766)" = "127.0.0.1:8766"
-          test "$(docker inspect "$container" --format '{{len .HostConfig.PortBindings}}')" = 1
+          relay=$(docker compose ps -q mcp-relay)
+          test "$(docker compose port mcp-relay 8766)" = "127.0.0.1:8766"
+          test "$(docker inspect "$container" --format '{{len .HostConfig.PortBindings}}')" = 0
+          test "$(docker inspect "$relay" --format '{{len .HostConfig.PortBindings}}')" = 1
           docker run --rm --network host \
             --entrypoint /opt/tools/ghidra-mcp/venv/bin/python agent-docker-tools:local \
             /opt/tools/ghidra-mcp/healthcheck.py --sse-only

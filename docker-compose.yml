@@ -10,8 +10,8 @@ services:
         http_proxy: "${ADT_BUILD_HTTP_PROXY:-}"
         https_proxy: "${ADT_BUILD_HTTPS_PROXY:-}"
         PIP_INDEX_URL: "${ADT_PIP_INDEX_URL:-https://pypi.org/simple}"
-    ports:
-      - "127.0.0.1:8766:8766"
+    networks:
+      - isolated
     volumes:
       - ./samples:/root/challenges:ro
       - ./scripts:/root/scripts:ro
@@ -33,6 +33,34 @@ services:
     tty: true
     restart: "no"
 
+  mcp-relay:
+    image: agent-docker-tools:local
+    pull_policy: never
+    entrypoint: ["python3", "/opt/mcp-relay.py"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 64
+    mem_limit: 128m
+    cpus: 0.5
+    init: true
+    depends_on:
+      agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/opt/tools/ghidra-mcp/venv/bin/python", "/opt/tools/ghidra-mcp/healthcheck.py", "--sse-only"]
+      interval: 5s
+      timeout: 8s
+      retries: 3
+    networks:
+      - isolated
+      - default
+    ports:
+      - "127.0.0.1:8766:8766"
+
 networks:
-  default:
+  isolated:
     internal: true

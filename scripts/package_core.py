@@ -22,6 +22,7 @@ FILES = {
     "docker-compose.debug.yml": "docker-compose.debug.yml",
     "docker/entrypoint.sh": "docker/entrypoint.sh",
     "docker/healthcheck.py": "docker/healthcheck.py",
+    "docker/mcp_relay.py": "docker/mcp_relay.py",
     "docker/licenses/ghidra-mcp.LICENSE": "docker/licenses/ghidra-mcp.LICENSE",
     "docker/licenses/ghidra-mcp.NOTICE": "docker/licenses/ghidra-mcp.NOTICE",
     "docker/stop-children.sh": "docker/stop-children.sh",

@@ -42,6 +42,7 @@ COPY docker/licenses/ghidra-mcp.NOTICE /usr/share/doc/ghidra-mcp/NOTICE
 COPY docker/entrypoint.sh /opt/entrypoint.sh
 COPY docker/stop-children.sh /opt/stop-children.sh
 COPY docker/healthcheck.py /opt/tools/ghidra-mcp/healthcheck.py
+COPY docker/mcp_relay.py /opt/mcp-relay.py
 RUN sed -i 's/\r$//' /opt/entrypoint.sh /opt/stop-children.sh && chmod 0755 /opt/entrypoint.sh
 
 WORKDIR /root
