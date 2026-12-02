@@ -6,10 +6,23 @@ import json
 import os
 from pathlib import Path
 import stat
+import struct
 import subprocess
 
 
 PROBE_SIZE = 1024 * 1024
+ELF_ARCHITECTURES = {
+    3: "x86",
+    8: "mips",
+    20: "powerpc",
+    21: "powerpc64",
+    22: "s390",
+    40: "arm",
+    62: "x86_64",
+    183: "aarch64",
+    243: "riscv",
+    258: "loongarch",
+}
 
 
 def open_sample(path):
@@ -49,6 +62,9 @@ def inspect_sample(path, *, identify=False):
     report = {"name": path.name, "size_bytes": size, "sha256": digest.hexdigest()}
     if identify:
         report["mime_type"] = identify_mime(prefix)
+        architecture = elf_architecture(prefix)
+        if architecture is not None:
+            report["architecture"] = architecture
     return report
 
 
@@ -67,6 +83,23 @@ def identify_mime(prefix):
         raise OSError("file identification timed out") from error
     mime_type = result.stdout.decode("utf-8", errors="replace").strip()
     return mime_type or "application/octet-stream"
+
+
+def elf_architecture(prefix):
+    if len(prefix) < 16 or prefix[:4] != b"\x7fELF" or prefix[6] != 1:
+        return None
+    elf_class, byte_order = prefix[4:6]
+    layout = {1: "HHIIIIIHHHHHH", 2: "HHIQQQIHHHHHH"}.get(elf_class)
+    endian = {1: "<", 2: ">"}.get(byte_order)
+    if layout is None or endian is None:
+        return None
+    header = struct.Struct(endian + layout)
+    if len(prefix) < 16 + header.size:
+        return None
+    _, machine, version, _, _, _, _, header_size, *_ = header.unpack_from(prefix, 16)
+    if version != 1 or header_size != 16 + header.size:
+        return None
+    return ELF_ARCHITECTURES.get(machine)
 
 
 if __name__ == "__main__":
