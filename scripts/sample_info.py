@@ -9,6 +9,7 @@ import re
 import stat
 import struct
 import subprocess
+from tempfile import NamedTemporaryFile
 
 
 PROBE_SIZE = 1024 * 1024
@@ -118,15 +119,37 @@ def format_markdown(report):
     return "\n".join(lines)
 
 
+def write_report(output, sample, contents):
+    try:
+        if output.samefile(sample):
+            raise OSError(f"report path refers to the sample: {output}")
+    except FileNotFoundError:
+        pass
+    stream = NamedTemporaryFile(mode="w", encoding="utf-8", errors="backslashreplace", newline="\n",
+                                dir=output.parent, prefix=f".{output.name}.", delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            stream.write(contents + "\n")
+        os.replace(temporary, output)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sample", type=Path)
     parser.add_argument("--identify", action="store_true", help="include a MIME type (requires file)")
     parser.add_argument("--format", choices=("json", "markdown"), default="json",
                         help="report format (Markdown includes identification)")
+    parser.add_argument("--output", type=Path, help="write the report to a file instead of stdout")
     args = parser.parse_args()
     try:
         report = inspect_sample(args.sample, identify=args.identify or args.format == "markdown")
+        contents = format_markdown(report) if args.format == "markdown" else json.dumps(report)
+        if args.output is None:
+            print(contents)
+        else:
+            write_report(args.output, args.sample, contents)
     except OSError as error:
         parser.exit(1, f"{error}\n")
-    print(format_markdown(report) if args.format == "markdown" else json.dumps(report))
