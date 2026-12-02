@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -14,6 +15,18 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sample_info.py"
 
 
 class SampleInfoTests(unittest.TestCase):
+    def test_refuses_non_regular_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(OSError, "regular file"):
+                fingerprint(Path(directory))
+            if hasattr(os, "mkfifo"):
+                pipe = Path(directory) / "pipe"
+                os.mkfifo(pipe)
+                result = subprocess.run([sys.executable, SCRIPT, pipe],
+                                        capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(b"regular file", result.stderr)
+
     def test_hash_and_byte_count(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "my sample"

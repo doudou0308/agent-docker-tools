@@ -13,9 +13,11 @@ ARCHIVE_ROOT = "agent-docker-tools-core"
 FILES = {
     ".dockerignore": ".dockerignore",
     "Dockerfile": "Dockerfile",
+    "Dockerfile.offline": "Dockerfile.offline",
     "LICENSE": "LICENSE",
     "README.md": "docs/core-release.md",
     "agent-work/.mcp.json": "agent-work/.mcp.json",
+    "compose.offline.yml": "compose.offline.yml",
     "compose.yml": "docker-compose.yml",
     "docker-compose.debug.yml": "docker-compose.debug.yml",
     "docker/entrypoint.sh": "docker/entrypoint.sh",

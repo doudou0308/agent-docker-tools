@@ -23,10 +23,22 @@ cat ctf-solutions/adt-example.txt
 
 在宿主机可用 `python3 scripts/rexec.py sh 'file /root/challenges/adt-example.txt'` 调用容器中的命令。
 
-在宿主机运行下面的命令，可把前面示例文件的文件名、字节数和 SHA-256 保存为 JSON，供另一台机器核对样本。
+## 文件报告和离线检查
+
+用宿主机上的 Python 与 `file` 生成 JSON 或 Markdown 报告。报告包括大小、SHA-256、MIME 类型，以及可识别的 ELF 架构。运行时只读取样本。
 
 ~~~sh
-python3 scripts/sample_info.py samples/adt-example.txt > ctf-solutions/adt-example.json
+python3 scripts/sample_info.py --identify samples/adt-example.txt
+python3 scripts/sample_info.py --format markdown --output ctf-solutions/adt-example.md samples/adt-example.txt
+~~~
+
+要在无网络的容器里检查同一个文件，先构建独立的离线镜像。构建会下载 Python、`file` 和 Debian 基础镜像。运行命令把样本和脚本挂载为只读，并在退出时移除容器。
+
+~~~sh
+docker compose -f compose.offline.yml build offline
+docker compose -f compose.offline.yml run --rm -T --user "$(id -u):$(id -g)" offline \
+  --identify --output /reports/adt-example.json /samples/adt-example.txt
+cat ctf-solutions/adt-example.json
 ~~~
 
 ## IDE 和调试

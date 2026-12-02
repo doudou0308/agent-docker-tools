@@ -12,9 +12,11 @@ class CorePackageTests(unittest.TestCase):
         expected = {
             ".dockerignore",
             "Dockerfile",
+            "Dockerfile.offline",
             "LICENSE",
             "README.md",
             "agent-work/.mcp.json",
+            "compose.offline.yml",
             "compose.yml",
             "ctf-solutions/.gitkeep",
             "docker-compose.debug.yml",
