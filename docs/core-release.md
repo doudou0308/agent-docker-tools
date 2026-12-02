@@ -120,6 +120,17 @@ docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/an
 
 小内存 Linux 主机可从 `ADT_GHIDRA_MEM=768m`、`ADT_MEM_LIMIT=1500m` 开始。建议在 2 GiB 主机上先分析小样本，并在其他机器构建镜像。对于较大样本，可从 4 GiB 主机、2 GiB Java 堆和 3 GiB 容器上限开始调优。
 
+GitHub 无法直连时，可将固定版本的原始资产放到可信内网镜像，或使用能返回原始文件的可信 GitHub 下载转发服务。在解压目录的 `.env` 填写实际可访问的 URL。下面的域名是占位符。
+
+~~~dotenv
+ADT_GHIDRA_DOWNLOAD_URL=https://mirror.example/ghidra/ghidra_12.1.4_PUBLIC_20260921.zip
+ADT_GHIDRA_MCP_DOWNLOAD_BASE=https://mirror.example/ghidra-mcp/v7.0.0
+~~~
+
+第二个 URL 是目录，须提供 `GhidraMCP-7.0.0.zip` 和 `ghidra_mcp_bridge-7.0.0-py3-none-any.whl`。构建会检查三个文件的固定 SHA-256。删除配置值即可恢复官方地址。基础镜像、Debian 软件包和 Python 依赖仍须能从各自的下载源获取。
+
+如果构建机连这些源也不可达，可在能联网的 Linux amd64 机器用同一份源码执行 `docker compose build agent`，再用 `docker image save -o agent-docker-tools-core-linux-amd64.tar agent-docker-tools:local` 导出。将归档和在构建机生成的 SHA-256 校验值一并复制到目标机器，校验后执行 `docker image load -i agent-docker-tools-core-linux-amd64.tar`，再运行 `docker compose up --no-build --wait --wait-timeout 240`。
+
 ## 许可证和依赖来源
 
 本项目源码按 [MIT](LICENSE) 授权。这个 ZIP 提供构建源码。构建过程中另行安装以下依赖。

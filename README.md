@@ -111,12 +111,15 @@ docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/an
 | `ADT_BUILD_HTTP_PROXY`、`ADT_BUILD_HTTPS_PROXY` | 镜像构建时使用的代理 |
 | `ADT_PIP_INDEX_URL` | 构建时使用的 Python 软件源，默认为官方 PyPI |
 | `ADT_GHIDRA_MEM` | Java 最大堆，默认 `768m`，也接受 `2g` 等值 |
+| `ADT_GHIDRA_DOWNLOAD_URL`、`ADT_GHIDRA_MCP_DOWNLOAD_BASE` | 可选的 Ghidra ZIP URL 与 GhidraMCP 7.0.0 发布目录 URL |
 | `ADT_READY_TIMEOUT` | Ghidra REST 和 MCP SSE 共用的启动预算，默认 180 秒 |
 | `ADT_MEM_LIMIT`、`ADT_CPUS`、`ADT_PIDS_LIMIT` | 核心容器上限，默认为 8 GiB、4 个 CPU、512 个进程 |
 
 代理变量可设为空。Python 软件源为空时使用官方 PyPI。
 
 2 GiB Linux 主机可从 `ADT_GHIDRA_MEM=768m`、`ADT_MEM_LIMIT=1500m` 开始，尽量在另一台机器构建镜像。分析较大样本时可从 4 GiB 主机、`ADT_GHIDRA_MEM=2g` 与 `ADT_MEM_LIMIT=3g` 开始，给 JVM 非堆内存、MCP 进程和宿主机留余量。实际需求随样本变化。调大启动预算时，相应调大 Compose 的 `--wait-timeout`。
+
+GitHub 直连受限时，可以使用能提供对应原始发行文件的可信内部镜像或转发服务。默认使用官方 URL，构建始终核对 Dockerfile 固定的 SHA-256。镜像配置与整镜像传输步骤见[核心版下载说明](docs/core-release.md#下载源和代理)。
 
 `rexec.py` 支持在宿主机导出 `ADT_CONTAINER`、`ADT_WORK_DIR` 和 `ADT_TIMEOUT`。默认容器名为 `agent-docker-tools`，工作目录及 `cp_to` 的默认目标为 `/root`。超时按秒计，默认执行为 300 秒、复制为 30 秒。设置 `ADT_TIMEOUT` 会同时覆盖两者，Python 的 `run(..., timeout=...)` 可以按次指定。
 

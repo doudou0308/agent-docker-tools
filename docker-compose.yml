@@ -7,6 +7,8 @@ services:
     build:
       context: .
       args:
+        GHIDRA_DOWNLOAD_URL: "${ADT_GHIDRA_DOWNLOAD_URL:-https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.1.4_build/ghidra_12.1.4_PUBLIC_20260921.zip}"
+        GHIDRA_MCP_DOWNLOAD_BASE: "${ADT_GHIDRA_MCP_DOWNLOAD_BASE:-https://github.com/bethington/ghidra-mcp/releases/download/v7.0.0}"
         http_proxy: "${ADT_BUILD_HTTP_PROXY:-}"
         https_proxy: "${ADT_BUILD_HTTPS_PROXY:-}"
         PIP_INDEX_URL: "${ADT_PIP_INDEX_URL:-https://pypi.org/simple}"

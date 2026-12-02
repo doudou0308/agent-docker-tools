@@ -14,15 +14,17 @@ RUN set -eu; \
         binutils ca-certificates curl file gdb openjdk-21-jdk-headless python3-venv unzip xxd; \
     rm -rf /var/lib/apt/lists/*
 
+ARG GHIDRA_DOWNLOAD_URL=https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.1.4_build/ghidra_12.1.4_PUBLIC_20260921.zip
+ARG GHIDRA_MCP_DOWNLOAD_BASE=https://github.com/bethington/ghidra-mcp/releases/download/v7.0.0
+
 RUN set -eu; \
     workdir=$(mktemp -d); \
     cd "$workdir"; \
-    release=https://github.com/bethington/ghidra-mcp/releases/download/v7.0.0; \
     wheel=ghidra_mcp_bridge-7.0.0-py3-none-any.whl; \
-    curl -fLSs --retry 3 -o ghidra.zip \
-        https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.1.4_build/ghidra_12.1.4_PUBLIC_20260921.zip; \
-    curl -fLSs --retry 3 -o mcp.zip "$release/GhidraMCP-7.0.0.zip"; \
-    curl -fLSs --retry 3 -o "$wheel" "$release/$wheel"; \
+    curl -fLSs --retry 3 -o ghidra.zip -- \
+        "$GHIDRA_DOWNLOAD_URL"; \
+    curl -fLSs --retry 3 -o mcp.zip -- "${GHIDRA_MCP_DOWNLOAD_BASE%/}/GhidraMCP-7.0.0.zip"; \
+    curl -fLSs --retry 3 -o "$wheel" -- "${GHIDRA_MCP_DOWNLOAD_BASE%/}/$wheel"; \
     printf '%s\n' \
         'ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db  ghidra.zip' \
         'd133c4c869a0d9f605c1c9426bf5d9064772a6947ccecde0f42fbbffecf1d812  mcp.zip' \
