@@ -74,11 +74,12 @@ jobs:
       - name: Compare core and offline reports
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core"
+          docker compose -f compose.offline.yml build offline
           docker compose exec -T agent python3 /root/scripts/sample_info.py \
             --identify /root/challenges/sample.txt > "$RUNNER_TEMP/core-report.json"
-          docker compose -f compose.offline.yml run --rm --build -T offline \
+          docker compose -f compose.offline.yml run --rm -T offline \
             --identify /samples/sample.txt > "$RUNNER_TEMP/offline-report.json"
-          cmp "$RUNNER_TEMP/core-report.json" "$RUNNER_TEMP/offline-report.json"
+          diff -u "$RUNNER_TEMP/core-report.json" "$RUNNER_TEMP/offline-report.json"
       - name: Check clean shutdown
         run: |
           set -x
