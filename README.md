@@ -92,6 +92,16 @@ docker compose exec -T agent file /root/challenges/adt-example.txt
 
 启用后，`exec` 默认以指定用户执行，工作目录仍是 `/root`。只读根文件系统只允许持久写入 `/root/ctf-solutions`，临时文件和会话数据写入容器停止时清空的 `/tmp`。需要带入样本时直接放到宿主机 `samples/`。需要写入临时文件时用 `docker compose exec -T agent sh -c 'cat > /tmp/input.bin' < input.bin`，使文件归容器运行用户所有。`rexec.py cp_to` 的 `/root` 默认目标在此模式下只读。需要原有 root 写入行为或 `SYS_PTRACE` 时，取消 `COMPOSE_FILE` 并用对应配置重新创建容器。
 
+### 检查真实分析能力
+
+定时健康检查验证 REST 和 SSE 握手。分析自检按需启动一个无宿主机端口的临时核心容器，使用镜像已有的 binutils 生成一个 ELF，导入临时 Ghidra 项目，打开程序并执行自动分析，再核对反编译的返回值。核心镜像构建完成后运行以下命令。
+
+~~~sh
+docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/analysis_smoke.py
+~~~
+
+2 GiB 主机先停止现有核心容器，以免同时运行两个 JVM。发布 CI 单独执行此自检。
+
 ## 配置下载源与代理
 
 需要时在仓库根目录的 `.env` 中配置以下变量。代理用于镜像构建。

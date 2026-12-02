@@ -98,6 +98,14 @@ docker compose up --build --wait --wait-timeout 240
 
 此配置保留三个挂载路径和 `exec` 的 `/root` 工作目录。根文件系统为只读，`/tmp` 是临时工作区，`/root/ctf-solutions` 是唯一可持久写入的挂载目录。从宿主机 `samples/` 目录传入只读样本。要传入临时文件，可用 `docker compose exec -T agent sh -c 'cat > /tmp/input.bin' < input.bin`。`rexec.py cp_to` 的 `/root` 默认目标在此模式下只读。恢复原行为时取消 `COMPOSE_FILE` 并重新创建服务。调试覆盖文件单独使用。
 
+### 验证分析能力
+
+先构建核心镜像，再运行一次性自检。脚本创建临时项目、分析自生成的 x86-64 ELF，并断言反编译结果为返回 42。可在定时握手检查用于监控的同时，把此命令用于发布后或部署后的验收。2 GiB 主机先停止现有核心容器。
+
+~~~sh
+docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/analysis_smoke.py
+~~~
+
 ### 通过 stdio 调用样本报告
 
 在宿主机的 Python 3.10 或更新版本虚拟环境中安装 `mcp==1.28.1`。把客户端的启动目录设为解压后的核心版目录，命令设为虚拟环境中的 Python，参数设为 `-m scripts.report_mcp`。可以在命令末尾用 `--samples-dir` 指定样本目录。

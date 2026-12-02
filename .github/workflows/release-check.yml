@@ -143,6 +143,10 @@ jobs:
           container=$(docker compose ps -q agent)
           docker compose stop
           test "$(docker inspect "$container" --format '{{.State.ExitCode}}')" = 0
+      - name: Check headless ELF analysis and decompilation
+        run: |
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/analysis_smoke.py
       - name: Check debug override
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core"

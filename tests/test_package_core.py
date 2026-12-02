@@ -16,6 +16,7 @@ class CorePackageTests(unittest.TestCase):
             "LICENSE",
             "compose.hardened.yml",
             "docker-compose.yml",
+            "scripts/analysis_smoke.py",
             "README.md",
             "agent-work/.mcp.json",
             "compose.offline.yml",
