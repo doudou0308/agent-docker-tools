@@ -14,6 +14,7 @@ class CorePackageTests(unittest.TestCase):
             "Dockerfile",
             "Dockerfile.offline",
             "LICENSE",
+            "compose.hardened.yml",
             "docker-compose.yml",
             "README.md",
             "agent-work/.mcp.json",

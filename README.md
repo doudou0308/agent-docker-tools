@@ -78,6 +78,20 @@ docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wai
 
 通过命令行调用 `cp_to` 或 `cp_from` 时，复制失败会向标准错误输出原因并返回非零退出码。Python 接口继续返回文本。
 
+### 可选的非 root 模式
+
+在 Linux 上，先创建 `ctf-solutions/` 并让当前用户可写。使用当前非零 UID 和 GID，使新报告归当前用户所有。样本和脚本还需要允许该用户读取。
+
+~~~sh
+mkdir -p ctf-solutions
+export ADT_UID="$(id -u)" ADT_GID="$(id -g)"
+export COMPOSE_FILE=docker-compose.yml:compose.hardened.yml
+docker compose up --build --wait --wait-timeout 240
+docker compose exec -T agent file /root/challenges/adt-example.txt
+~~~
+
+启用后，`exec` 默认以指定用户执行，工作目录仍是 `/root`。只读根文件系统只允许持久写入 `/root/ctf-solutions`，临时文件和会话数据写入容器停止时清空的 `/tmp`。需要带入样本时直接放到宿主机 `samples/`。需要写入临时文件时用 `docker compose exec -T agent sh -c 'cat > /tmp/input.bin' < input.bin`，使文件归容器运行用户所有。`rexec.py cp_to` 的 `/root` 默认目标在此模式下只读。需要原有 root 写入行为或 `SYS_PTRACE` 时，取消 `COMPOSE_FILE` 并用对应配置重新创建容器。
+
 ## 配置下载源与代理
 
 需要时在仓库根目录的 `.env` 中配置以下变量。代理用于镜像构建。

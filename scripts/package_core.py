@@ -17,6 +17,7 @@ FILES = {
     "LICENSE": "LICENSE",
     "README.md": "docs/core-release.md",
     "agent-work/.mcp.json": "agent-work/.mcp.json",
+    "compose.hardened.yml": "compose.hardened.yml",
     "compose.offline.yml": "compose.offline.yml",
     "compose.yml": "docker-compose.yml",
     "docker-compose.debug.yml": "docker-compose.debug.yml",

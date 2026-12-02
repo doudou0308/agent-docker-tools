@@ -1,0 +1,12 @@
+services:
+  agent:
+    user: "${ADT_UID:-1000}:${ADT_GID:-1000}"
+    read_only: true
+    cap_add: !reset []
+    environment:
+      ADT_REQUIRE_NONROOT: "1"
+      HOME: /tmp
+      XDG_RUNTIME_DIR: /tmp
+      JAVA_TOOL_OPTIONS: "-Duser.home=/tmp"
+    tmpfs:
+      - "/tmp:mode=1777"

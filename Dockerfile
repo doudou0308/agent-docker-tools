@@ -45,6 +45,8 @@ COPY docker/healthcheck.py /opt/tools/ghidra-mcp/healthcheck.py
 COPY docker/mcp_relay.py /opt/mcp-relay.py
 RUN sed -i 's/\r$//' /opt/entrypoint.sh /opt/stop-children.sh && chmod 0755 /opt/entrypoint.sh
 
+RUN useradd --no-create-home --home-dir /tmp --uid 1000 adt && chmod 0711 /root
+
 WORKDIR /root
 EXPOSE 8766/tcp
 HEALTHCHECK --interval=15s --timeout=8s --start-period=180s --retries=3 \

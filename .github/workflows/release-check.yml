@@ -28,6 +28,7 @@ jobs:
       - run: |
           docker compose config --quiet
           docker compose -f docker-compose.yml -f docker-compose.debug.yml config --quiet
+          docker compose -f docker-compose.yml -f compose.hardened.yml config --quiet
 
   offline-smoke:
     runs-on: ubuntu-latest
@@ -154,6 +155,30 @@ jobs:
           import sys
           assert {cap.removeprefix("CAP_") for cap in json.load(sys.stdin)} == {"DAC_OVERRIDE", "SYS_PTRACE"}
           '
+      - name: Check optional non-root and read-only mode
+        run: |
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          docker compose down
+          export COMPOSE_FILE="$COMPOSE_FILE:compose.hardened.yml"
+          export ADT_UID="$(id -u)" ADT_GID="$(id -g)"
+          export ADT_MEM_LIMIT=1500m ADT_GHIDRA_MEM=768m
+          mkdir -p ctf-solutions/hardened
+          chmod 0700 ctf-solutions/hardened
+          docker compose up --no-build --wait --wait-timeout 240
+          container=$(docker compose ps -q agent)
+          test "$(docker inspect "$container" --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}}')" = 'true 1572864000'
+          test "$(docker compose port mcp-relay 8766)" = "127.0.0.1:8766"
+          docker compose exec -T agent sh -exc '
+            test "$(id -u)" != 0
+            test "$(pwd)" = /root
+            grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status
+            touch /tmp/write-probe
+            for path in /root /root/challenges /root/scripts; do
+              if touch "$path/write-probe" 2>/dev/null; then exit 1; fi
+            done
+            file --brief --mime-type /root/challenges/sample.txt > /root/ctf-solutions/hardened/sample-report.txt
+          '
+          grep -Fx 'text/plain' ctf-solutions/hardened/sample-report.txt
       - if: always()
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core" || exit 0

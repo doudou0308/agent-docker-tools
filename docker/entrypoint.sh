@@ -60,7 +60,13 @@ jars=("$extension" "$ghidra"/Ghidra/*/*/lib/*.jar)
 java_path=$(IFS=:; printf '%s' "${jars[*]}")
 ready_deadline=$((SECONDS + ready_timeout))
 
-"$java" -cp "$java_path" "-Dghidra.home=$ghidra" \
+# GhidraMCP compares user.name with the socket directory's POSIX owner.
+# Java cannot resolve arbitrary Compose UIDs that have no passwd entry.
+if [[ ${ADT_REQUIRE_NONROOT:-0} == 1 && $EUID == 0 ]]; then
+    abort 'Set ADT_UID to a non-zero host UID for the hardened configuration.'
+fi
+runtime_user=$(id -un 2>/dev/null) || runtime_user=$(id -u)
+"$java" -cp "$java_path" "-Dghidra.home=$ghidra" "-Duser.name=$runtime_user" \
     -Dapplication.name=GhidraMCP -XX:+UseG1GC "-Xmx$heap" \
     com.xebyte.headless.GhidraMCPHeadlessServer --bind 127.0.0.1 --port 8089 &
 children+=("$!")

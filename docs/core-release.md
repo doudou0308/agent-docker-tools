@@ -85,6 +85,19 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240
 ~~~
 
+### 以非 root 用户运行
+
+Linux 上用非零 UID 和有权读样本及脚本、写报告的 GID 启动。已有报告目录可以保留原权限，只需确保选定用户能写入。
+
+~~~sh
+mkdir -p ctf-solutions
+export ADT_UID="$(id -u)" ADT_GID="$(id -g)"
+export COMPOSE_FILE=docker-compose.yml:compose.hardened.yml
+docker compose up --build --wait --wait-timeout 240
+~~~
+
+此配置保留三个挂载路径和 `exec` 的 `/root` 工作目录。根文件系统为只读，`/tmp` 是临时工作区，`/root/ctf-solutions` 是唯一可持久写入的挂载目录。从宿主机 `samples/` 目录传入只读样本。要传入临时文件，可用 `docker compose exec -T agent sh -c 'cat > /tmp/input.bin' < input.bin`。`rexec.py cp_to` 的 `/root` 默认目标在此模式下只读。恢复原行为时取消 `COMPOSE_FILE` 并重新创建服务。调试覆盖文件单独使用。
+
 ### 通过 stdio 调用样本报告
 
 在宿主机的 Python 3.10 或更新版本虚拟环境中安装 `mcp==1.28.1`。把客户端的启动目录设为解压后的核心版目录，命令设为虚拟环境中的 Python，参数设为 `-m scripts.report_mcp`。可以在命令末尾用 `--samples-dir` 指定样本目录。
