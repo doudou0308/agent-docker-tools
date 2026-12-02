@@ -1,17 +1,31 @@
 #!/usr/bin/env python3
 """Run commands and copy files between the host and the local analysis container."""
 
+import math
 import subprocess
 import shlex
 import os
 import sys
 
-CONTAINER = "agent-docker-tools"
-WORK_DIR = "/root"
+CONTAINER = os.environ.get("ADT_CONTAINER") or "agent-docker-tools"
+WORK_DIR = os.environ.get("ADT_WORK_DIR") or "/root"
+_DEFAULT_TIMEOUT = object()
 
 
-def run(cmd: str, workdir: str = WORK_DIR, timeout: float = 300) -> subprocess.CompletedProcess:
+def _configured_timeout(default: float) -> float:
+    try:
+        timeout = float(os.environ.get("ADT_TIMEOUT") or default)
+    except ValueError as exc:
+        raise ValueError("ADT_TIMEOUT must be a positive finite number of seconds") from exc
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("ADT_TIMEOUT must be a positive finite number of seconds")
+    return timeout
+
+
+def run(cmd: str, workdir: str = WORK_DIR, timeout=_DEFAULT_TIMEOUT) -> subprocess.CompletedProcess:
     """执行一次命令，保留 stdout、stderr 与退出码。"""
+    if timeout is _DEFAULT_TIMEOUT:
+        timeout = _configured_timeout(300)
     return subprocess.run(
         ["docker", "exec", "-w", workdir, CONTAINER, "bash", "-c", cmd],
         capture_output=True,
@@ -26,9 +40,9 @@ def sh(cmd: str, workdir: str = WORK_DIR) -> str:
     try:
         result = run(cmd, workdir)
         return (result.stdout + result.stderr).strip()
-    except subprocess.TimeoutExpired:
-        return "[rexec] TIMEOUT: command exceeded 300s"
-    except (OSError, UnicodeError) as exc:
+    except subprocess.TimeoutExpired as exc:
+        return f"[rexec] TIMEOUT: command exceeded {exc.timeout:g}s"
+    except (OSError, ValueError) as exc:
         return f"[rexec] ERROR: {exc}"
 
 
@@ -40,7 +54,7 @@ def _copy(source: str, destination: str, success_message: str):
     try:
         result = subprocess.run(
             ["docker", "cp", "--", source, destination],
-            capture_output=True, encoding="utf-8", errors="replace", timeout=30,
+            capture_output=True, encoding="utf-8", errors="replace", timeout=_configured_timeout(30),
         )
     except subprocess.TimeoutExpired as exc:
         return 124, f"[rexec] CP ERROR: {exc}"
@@ -104,10 +118,10 @@ if __name__ == "__main__":
     if mode == "sh":
         try:
             result = run(" ".join(sys.argv[2:]))
-        except subprocess.TimeoutExpired:
-            print("[rexec] TIMEOUT: command exceeded 300s", file=sys.stderr)
+        except subprocess.TimeoutExpired as exc:
+            print(f"[rexec] TIMEOUT: command exceeded {exc.timeout:g}s", file=sys.stderr)
             sys.exit(124)
-        except (OSError, UnicodeError) as exc:
+        except (OSError, ValueError) as exc:
             print(f"[rexec] ERROR: {exc}", file=sys.stderr)
             sys.exit(1)
         sys.stdout.write(result.stdout)

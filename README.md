@@ -108,6 +108,8 @@ docker compose exec -T agent file /root/challenges/adt-example.txt
 
 2 GiB Linux 主机可从 `ADT_GHIDRA_MEM=768m`、`ADT_MEM_LIMIT=1500m` 开始，尽量在另一台机器构建镜像。分析较大样本时可从 4 GiB 主机、`ADT_GHIDRA_MEM=2g` 与 `ADT_MEM_LIMIT=3g` 开始，给 JVM 非堆内存、MCP 进程和宿主机留余量。实际需求随样本变化。调大启动预算时，相应调大 Compose 的 `--wait-timeout`。
 
+`rexec.py` 支持在宿主机导出 `ADT_CONTAINER`、`ADT_WORK_DIR` 和 `ADT_TIMEOUT`。默认容器名为 `agent-docker-tools`，工作目录及 `cp_to` 的默认目标为 `/root`。超时按秒计，默认执行为 300 秒、复制为 30 秒。设置 `ADT_TIMEOUT` 会同时覆盖两者，Python 的 `run(..., timeout=...)` 可以按次指定。
+
 ## 许可证和依赖
 
 项目源码按 [MIT](LICENSE) 授权。
