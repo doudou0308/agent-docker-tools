@@ -111,6 +111,8 @@ jobs:
           test "$(docker inspect "$container" --format '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.RestartPolicy.Name}}')" = '512 8589934592 4000000000 no'
           caps=$(docker inspect "$container" --format '{{json .HostConfig.CapDrop}}')
           case "$caps" in '["ALL"]'|'["CAP_ALL"]') ;; *) exit 1 ;; esac
+          caps=$(docker inspect "$container" --format '{{json .HostConfig.CapAdd}}')
+          case "$caps" in '["DAC_OVERRIDE"]'|'["CAP_DAC_OVERRIDE"]') ;; *) exit 1 ;; esac
       - name: Check licenses, read-only mounts and report output
         run: |
           set -x
@@ -147,8 +149,11 @@ jobs:
           docker compose down
           docker compose up --no-build --wait --wait-timeout 240
           container=$(docker compose ps -q agent)
-          cap_add=$(docker inspect "$container" --format '{{json .HostConfig.CapAdd}}')
-          case "$cap_add" in '["SYS_PTRACE"]'|'["CAP_SYS_PTRACE"]') ;; *) exit 1 ;; esac
+          docker inspect "$container" --format '{{json .HostConfig.CapAdd}}' | python3 -c '
+          import json
+          import sys
+          assert {cap.removeprefix("CAP_") for cap in json.load(sys.stdin)} == {"DAC_OVERRIDE", "SYS_PTRACE"}
+          '
       - if: always()
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core" || exit 0
