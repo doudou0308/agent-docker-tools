@@ -33,6 +33,12 @@ python3 scripts/sample_info.py --format markdown --output ctf-solutions/hello.md
 
 MIME 识别需要系统提供 `file` 命令，脚本只读取样本字节。只需要文件名、大小和哈希时，运行 `python3 scripts/sample_info.py samples/hello.txt` 即可，依赖仅为 Python 3。省略 `--output` 时报告写入标准输出。
 
+用 `--batch` 检查一个目录，按文件名排序输出 JSON Lines 清单。子目录和符号链接会跳过。遇到无法读取的条目时，清单保留该条目的 `error` 和其他文件的报告，命令返回 1。通过 `--output` 写文件时，输出位置应在样本目录外。
+
+~~~sh
+python3 scripts/sample_info.py --batch --identify --output ctf-solutions/samples.jsonl samples
+~~~
+
 ## 离线检查
 
 离线镜像只安装 Python 和 `file`，首次构建时需要访问基础镜像与 Debian 包源。运行时容器使用独立的无网络模式，样本和脚本目录只读，报告写到 `ctf-solutions/`。下例在 Linux 上以宿主机用户身份写报告，容器在命令结束后由 Compose 清理。
@@ -43,6 +49,8 @@ docker compose -f compose.offline.yml run --rm -T --user "$(id -u):$(id -g)" off
   --identify --output /reports/hello.json /samples/hello.txt
 cat ctf-solutions/hello.json
 ~~~
+
+断网的 Linux amd64 机器可以直接导入发布页提供的镜像归档，镜像已包含报告程序。校验、导入和批量报告命令见[核心版说明](docs/core-release.md#在断网机器导入离线镜像)。
 
 ## 连接 IDE
 
