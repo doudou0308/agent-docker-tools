@@ -15,9 +15,9 @@ build/
 # Local analysis samples
 /samples/
 
-# CTF solution artifacts (generated during challenges)
-ctf-solutions/*/attachments/*
-ctf-solutions/*/output.txt
+# Local analysis reports and artifacts
+/ctf-solutions/*
+!/ctf-solutions/.gitkeep
 
 # IDE
 .idea/
