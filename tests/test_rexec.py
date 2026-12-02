@@ -85,3 +85,13 @@ class RexecTests(unittest.TestCase):
         execute.return_value = subprocess.CompletedProcess([], 1, "", "permission denied")
         self.assertEqual(rexec.cp_to("sample.txt"), "[rexec] CP ERROR: permission denied")
         self.assertEqual(rexec.cp_from("/root/sample.txt"), "[rexec] CP ERROR: permission denied")
+
+    @patch("scripts.rexec.subprocess.run")
+    def test_copy_protects_literal_local_paths(self, execute):
+        execute.return_value = subprocess.CompletedProcess([], 0, "", "")
+        rexec.cp_to("--some-file")
+        self.assertEqual(execute.call_args.args[0],
+                         ["docker", "cp", "--", "--some-file", f"{rexec.CONTAINER}:/root/--some-file"])
+        rexec.cp_from("/root/report.txt", "reports:local")
+        self.assertEqual(execute.call_args.args[0],
+                         ["docker", "cp", "--", f"{rexec.CONTAINER}:/root/report.txt", "./reports:local"])

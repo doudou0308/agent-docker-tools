@@ -38,7 +38,7 @@ def _exit_status(returncode: int) -> int:
 def _copy(source: str, destination: str, success_message: str):
     try:
         result = subprocess.run(
-            ["docker", "cp", source, destination], capture_output=True, text=True, timeout=30
+            ["docker", "cp", "--", source, destination], capture_output=True, text=True, timeout=30
         )
     except subprocess.TimeoutExpired as exc:
         return 124, f"[rexec] CP ERROR: {exc}"
@@ -52,11 +52,20 @@ def _copy(source: str, destination: str, success_message: str):
 
 def _copy_to(local_path: str, container_path: str):
     target = f"{container_path.rstrip('/')}/{os.path.basename(local_path)}"
-    return _copy(local_path, f"{CONTAINER}:{target}", f"[rexec] Copied {local_path} -> {target}")
+    return _copy(_local_cp_path(local_path), f"{CONTAINER}:{target}",
+                 f"[rexec] Copied {local_path} -> {target}")
 
 
 def _copy_from(container_path: str, local_dir: str):
-    return _copy(f"{CONTAINER}:{container_path}", local_dir, f"[rexec] Copied {container_path} -> {local_dir}")
+    return _copy(f"{CONTAINER}:{container_path}", _local_cp_path(local_dir),
+                 f"[rexec] Copied {container_path} -> {local_dir}")
+
+
+def _local_cp_path(path: str) -> str:
+    # Docker treats relative paths with a colon as container:path.
+    if ":" in path and not os.path.isabs(path) and not os.path.splitdrive(path)[0]:
+        return f"./{path}"
+    return path
 
 
 def cp_to(local_path: str, container_path: str = WORK_DIR) -> str:
