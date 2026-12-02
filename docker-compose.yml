@@ -17,6 +17,7 @@ services:
       - ./scripts:/root/scripts:ro
       - ./ctf-solutions:/root/ctf-solutions
     environment:
+      ADT_GHIDRA_MEM: "${ADT_GHIDRA_MEM:-768m}"
       ADT_READY_TIMEOUT: "${ADT_READY_TIMEOUT:-180}"
     healthcheck:
       start_period: "${ADT_READY_TIMEOUT:-180}s"
@@ -28,6 +29,11 @@ services:
       - "no-new-privileges:true"
     pids_limit: ${ADT_PIDS_LIMIT:-512}
     mem_limit: ${ADT_MEM_LIMIT:-8g}
+    # Optional for tooling that reads the Deploy specification. Keep both values equal.
+    # deploy:
+    #   resources:
+    #     limits:
+    #       memory: ${ADT_MEM_LIMIT:-8g}
     cpus: ${ADT_CPUS:-4}
     init: true
     stop_grace_period: 15s

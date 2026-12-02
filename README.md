@@ -86,12 +86,13 @@ docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wai
 | --- | --- |
 | `ADT_BUILD_HTTP_PROXY`、`ADT_BUILD_HTTPS_PROXY` | 镜像构建时使用的代理 |
 | `ADT_PIP_INDEX_URL` | 构建时使用的 Python 软件源，默认为官方 PyPI |
+| `ADT_GHIDRA_MEM` | Java 最大堆，默认 `768m`，也接受 `2g` 等值 |
 | `ADT_READY_TIMEOUT` | Ghidra REST 和 MCP SSE 共用的启动预算，默认 180 秒 |
 | `ADT_MEM_LIMIT`、`ADT_CPUS`、`ADT_PIDS_LIMIT` | 核心容器上限，默认为 8 GiB、4 个 CPU、512 个进程 |
 
 代理变量可设为空。Python 软件源为空时使用官方 PyPI。
 
-调大启动预算时，相应调大 Compose 的 `--wait-timeout`。
+2 GiB Linux 主机可从 `ADT_GHIDRA_MEM=768m`、`ADT_MEM_LIMIT=1500m` 开始，尽量在另一台机器构建镜像。分析较大样本时可从 4 GiB 主机、`ADT_GHIDRA_MEM=2g` 与 `ADT_MEM_LIMIT=3g` 开始，给 JVM 非堆内存、MCP 进程和宿主机留余量。实际需求随样本变化。调大启动预算时，相应调大 Compose 的 `--wait-timeout`。
 
 ## 许可证和依赖
 

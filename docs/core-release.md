@@ -95,6 +95,8 @@ docker compose -f compose.yml -f docker-compose.debug.yml up --wait --wait-timeo
 
 核心容器只连接内部网络，并保留 `DAC_OVERRIDE` 来写入宿主机用户拥有的报告目录。宿主机通过 `mcp-relay` 在回环地址访问 GhidraMCP。核心容器的内存、CPU 和进程数上限分别为 8 GiB、4 和 512。可通过 `ADT_MEM_LIMIT`、`ADT_CPUS`、`ADT_PIDS_LIMIT` 调整。Ghidra REST 与 MCP SSE 共用 180 秒启动预算。用 `ADT_READY_TIMEOUT` 调整预算时，同时更新 Compose 的 `--wait-timeout`。
 
+小内存 Linux 主机可从 `ADT_GHIDRA_MEM=768m`、`ADT_MEM_LIMIT=1500m` 开始。建议在 2 GiB 主机上先分析小样本，并在其他机器构建镜像。对于较大样本，可从 4 GiB 主机、2 GiB Java 堆和 3 GiB 容器上限开始调优。
+
 ## 许可证和依赖来源
 
 本项目源码按 [MIT](LICENSE) 授权。这个 ZIP 提供构建源码。构建过程中另行安装以下依赖。

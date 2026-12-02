@@ -38,6 +38,8 @@ require_ready() {
 
 ready_timeout=${ADT_READY_TIMEOUT:-180}
 [[ "$ready_timeout" =~ ^[1-9][0-9]{0,3}$ ]] || abort 'ADT_READY_TIMEOUT must be between 1 and 9999 seconds.'
+heap=${ADT_GHIDRA_MEM:-768m}
+[[ "$heap" =~ ^[1-9][0-9]*[mMgG]$ ]] || abort 'ADT_GHIDRA_MEM must be a positive size such as 768m or 2g.'
 ghidra=${ADT_GHIDRA_HOME:-${GHIDRA_HOME:-/opt/tools/ghidra}}
 java=${ADT_JAVA_HOME:-${JAVA_HOME:-/usr/lib/jvm/java-21}}/bin/java
 install_dir=/opt/tools/ghidra-mcp
@@ -59,7 +61,7 @@ java_path=$(IFS=:; printf '%s' "${jars[*]}")
 ready_deadline=$((SECONDS + ready_timeout))
 
 "$java" -cp "$java_path" "-Dghidra.home=$ghidra" \
-    -Dapplication.name=GhidraMCP -XX:+UseG1GC -XX:MaxRAMPercentage=70 \
+    -Dapplication.name=GhidraMCP -XX:+UseG1GC "-Xmx$heap" \
     com.xebyte.headless.GhidraMCPHeadlessServer --bind 127.0.0.1 --port 8089 &
 children+=("$!")
 require_ready 'Ghidra REST' curl --noproxy '*' --fail --silent --max-time 2 \
