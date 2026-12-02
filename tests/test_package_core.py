@@ -14,6 +14,8 @@ class CorePackageTests(unittest.TestCase):
             "Dockerfile",
             "Dockerfile.offline",
             "LICENSE",
+            ".claude/CLAUDE.md",
+            "agent-work/CLAUDE.md",
             "compose.hardened.yml",
             "docker-compose.yml",
             "scripts/analysis_smoke.py",

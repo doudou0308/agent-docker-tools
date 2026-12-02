@@ -73,7 +73,7 @@ docker run --rm --pull=never --network none --read-only \
 
 ## IDE 和调试
 
-将 [MCP 配置](agent-work/.mcp.json)载入 IDE。GhidraMCP 的 SSE 地址为 `http://127.0.0.1:8766/sse`，只在 Docker 宿主机回环地址发布。若 IDE 与 Docker 不在同一台机器，可在 IDE 所在机器建立 SSH 转发。
+将 [MCP 配置](agent-work/.mcp.json)载入 IDE。ZIP 包含 [IDE 工作区说明](agent-work/CLAUDE.md)与其链接的[项目操作说明](.claude/CLAUDE.md)。GhidraMCP 的 SSE 地址为 `http://127.0.0.1:8766/sse`，只在 Docker 宿主机回环地址发布。若 IDE 与 Docker 不在同一台机器，可在 IDE 所在机器建立 SSH 转发。
 
 ~~~sh
 ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
