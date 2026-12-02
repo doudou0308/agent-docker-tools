@@ -31,6 +31,10 @@ def sh(cmd: str, workdir: str = WORK_DIR) -> str:
         return f"[rexec] ERROR: {exc}"
 
 
+def _exit_status(returncode: int) -> int:
+    return returncode if returncode >= 0 else 128 - returncode
+
+
 def _copy(source: str, destination: str, success_message: str):
     try:
         result = subprocess.run(
@@ -43,8 +47,7 @@ def _copy(source: str, destination: str, success_message: str):
 
     if result.returncode == 0:
         return 0, success_message
-    status = result.returncode if result.returncode > 0 else 128 - result.returncode
-    return status, f"[rexec] CP ERROR: {result.stderr}"
+    return _exit_status(result.returncode), f"[rexec] CP ERROR: {result.stderr}"
 
 
 def _copy_to(local_path: str, container_path: str):
@@ -98,7 +101,7 @@ if __name__ == "__main__":
             sys.exit(1)
         sys.stdout.write(result.stdout)
         sys.stderr.write(result.stderr)
-        sys.exit(result.returncode)
+        sys.exit(_exit_status(result.returncode))
     if mode in ("cp_to", "cp_from"):
         if len(sys.argv) > 4:
             print(usage, file=sys.stderr)

@@ -23,6 +23,17 @@ class RexecTests(unittest.TestCase):
                 self.assertIn("Usage:", stderr.getvalue())
         execute.assert_not_called()
 
+    @patch("subprocess.run")
+    def test_cli_translates_signal_exit_to_shell_status(self, execute):
+        execute.return_value = subprocess.CompletedProcess([], -15, "", "")
+        for mode in ("sh", "cp_from"):
+            with self.subTest(mode=mode):
+                with patch.object(sys, "argv", [rexec.__file__, mode, "sample"]), \
+                     contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as exited:
+                        runpy.run_path(rexec.__file__, run_name="__main__")
+                self.assertEqual(exited.exception.code, 143)
+
     @patch("scripts.rexec.subprocess.run")
     def test_long_output_runs_once(self, execute):
         execute.return_value = subprocess.CompletedProcess([], 0, "x" * 6000, "")
