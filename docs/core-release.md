@@ -23,6 +23,8 @@ cat ctf-solutions/adt-example.txt
 
 在宿主机可用 `python3 scripts/rexec.py sh 'file /root/challenges/adt-example.txt'` 调用容器中的命令。
 
+仓库和 ZIP 的显式配置名都是 `docker-compose.yml`。新版 ZIP 同时保留内容一致的 `compose.yml`。Compose 可能提示找到两份配置，可以用 `-f docker-compose.yml` 明确选择。旧版 ZIP 若只有 `compose.yml`，继续使用旧路径或直接运行 `docker compose`。
+
 ## 文件报告和离线检查
 
 用宿主机上的 Python 与 `file` 生成 JSON 或 Markdown 报告。报告包括大小、SHA-256、MIME 类型，以及可识别的 ELF 架构。运行时只读取样本。
@@ -80,7 +82,7 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 本地进程需要调试时，使用覆盖文件增加 `SYS_PTRACE`。
 
 ~~~sh
-docker compose -f compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240
 ~~~
 
 ### 通过 stdio 调用样本报告

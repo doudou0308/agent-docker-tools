@@ -102,4 +102,4 @@ docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wai
 
 ## 打包核心版源码
 
-运行 `python3 scripts/package_core.py dist/agent-docker-tools-core.zip` 生成核心版源码 ZIP 和校验值。解压后可直接在包内使用 `docker compose`。构建说明和依赖许可清单见 [核心版说明](docs/core-release.md)。
+运行 `python3 scripts/package_core.py dist/agent-docker-tools-core.zip` 生成核心版源码 ZIP 和校验值。解压后可直接在包内使用 `docker compose`。仓库和新 ZIP 的显式配置名统一为 `docker-compose.yml`，ZIP 同时提供内容一致的 `compose.yml` 兼容旧命令。若 Compose 提示找到两份配置，可用 `-f docker-compose.yml` 明确选择。构建说明和依赖许可清单见 [核心版说明](docs/core-release.md)。

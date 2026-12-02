@@ -14,6 +14,7 @@ class CorePackageTests(unittest.TestCase):
             "Dockerfile",
             "Dockerfile.offline",
             "LICENSE",
+            "docker-compose.yml",
             "README.md",
             "agent-work/.mcp.json",
             "compose.offline.yml",
@@ -41,6 +42,8 @@ class CorePackageTests(unittest.TestCase):
             with ZipFile(output) as archive:
                 self.assertIsNone(archive.testzip())
                 self.assertCountEqual(archive.namelist(), [f"agent-docker-tools-core/{path}" for path in expected])
+                root = "agent-docker-tools-core/"
+                self.assertEqual(archive.read(root + "compose.yml"), archive.read(root + "docker-compose.yml"))
                 for path, digest in known_notice_hashes.items():
                     with self.subTest(path=path):
                         data = archive.read(f"agent-docker-tools-core/{path}")

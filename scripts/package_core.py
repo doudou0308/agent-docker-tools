@@ -20,6 +20,7 @@ FILES = {
     "compose.offline.yml": "compose.offline.yml",
     "compose.yml": "docker-compose.yml",
     "docker-compose.debug.yml": "docker-compose.debug.yml",
+    "docker-compose.yml": "docker-compose.yml",
     "docker/entrypoint.sh": "docker/entrypoint.sh",
     "docker/healthcheck.py": "docker/healthcheck.py",
     "docker/mcp_relay.py": "docker/mcp_relay.py",
