@@ -74,7 +74,9 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240
 ~~~
 
-宿主机上导入 `scripts.rexec` 后，`sh(command)` 返回合并后的文本。需要分别读取输出和退出码时，使用 `run(command)` 返回值里的 `stdout`、`stderr` 和 `returncode`。`run()` 超时会抛出 `subprocess.TimeoutExpired`。
+宿主机上导入 `scripts.rexec` 后，`sh(command)` 返回合并后的文本。用 `run(command)` 可分别读取 `stdout`、`stderr` 和 `returncode`。每个输出流预览最多保留 32 KiB 的输入字节。超出时 `truncated` 为 `True`，`output_files` 提供宿主机临时日志路径，CLI 也会打印路径。用完日志后可删除对应文件。
+
+执行超时由容器内计时，对普通命令及其后台子进程所在的进程组发送 TERM，再对剩余进程发送 KILL。主动创建独立会话的进程超出这项回收保证。超时时 `run()` 抛出 `subprocess.TimeoutExpired`，CLI 返回 124。
 
 通过命令行调用 `cp_to` 或 `cp_from` 时，复制失败会向标准错误输出原因并返回非零退出码。Python 接口继续返回文本。
 

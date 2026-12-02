@@ -102,6 +102,10 @@ jobs:
           docker run --rm --network host \
             --entrypoint /opt/tools/ghidra-mcp/venv/bin/python agent-docker-tools:local \
             /opt/tools/ghidra-mcp/healthcheck.py --sse-only
+      - name: Check command timeout and output preview
+        run: |
+          export ADT_CONTAINER=agent-docker-tools
+          bash tests/test_rexec_container.sh "$RUNNER_TEMP/agent-docker-tools-core"
       - name: Check the default network and resource limits
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core"

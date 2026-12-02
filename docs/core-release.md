@@ -22,6 +22,7 @@ cat ctf-solutions/adt-example.txt
 使用 `docker compose ps` 查看健康状态，通过 `docker compose logs agent` 查看日志。使用 `docker compose down` 停止服务。
 
 在宿主机可用 `python3 scripts/rexec.py sh 'file /root/challenges/adt-example.txt'` 调用容器中的命令。
+命令超时时由容器内回收同一进程组，主动另建会话的进程除外。每个输出流预览最多 32 KiB，超出会打印宿主机完整日志路径。
 
 仓库和 ZIP 的显式配置名都是 `docker-compose.yml`。新版 ZIP 同时保留内容一致的 `compose.yml`。Compose 可能提示找到两份配置，可以用 `-f docker-compose.yml` 明确选择。旧版 ZIP 若只有 `compose.yml`，继续使用旧路径或直接运行 `docker compose`。
 

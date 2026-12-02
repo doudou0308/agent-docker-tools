@@ -5,10 +5,20 @@ import runpy
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from scripts import rexec
+
+
+def completed(stdout=b"", stderr=b"", status=0):
+    def execute(args, **kwargs):
+        if "stdout" in kwargs:
+            kwargs["stdout"].write(stdout)
+            kwargs["stderr"].write(stderr)
+        return subprocess.CompletedProcess(args, status)
+    return execute
 
 
 class RexecTests(unittest.TestCase):
@@ -37,20 +47,22 @@ class RexecTests(unittest.TestCase):
 
     @patch("scripts.rexec.subprocess.run")
     def test_long_output_runs_once(self, execute):
-        execute.return_value = subprocess.CompletedProcess([], 0, "x" * 6000, "")
+        execute.side_effect = completed(b"x" * 6000)
         self.assertEqual(rexec.sh("printf example"), "x" * 6000)
         execute.assert_called_once()
 
     @patch("scripts.rexec.subprocess.run")
     def test_long_command_retains_failure(self, execute):
         command = "true; " * 80 + "exit 7"
-        execute.return_value = subprocess.CompletedProcess([], 7, "output", "error")
+        execute.side_effect = completed(b"output", b"error", status=7)
         result = rexec.run(command, "/root/path with spaces")
         self.assertEqual((result.returncode, result.stdout, result.stderr), (7, "output", "error"))
-        execute.assert_called_once_with(
-            ["docker", "exec", "-w", "/root/path with spaces", rexec.CONTAINER, "bash", "-c", command],
-            capture_output=True, encoding="utf-8", errors="replace", timeout=300,
-        )
+        args = execute.call_args.args[0]
+        self.assertEqual(args[:7], ["docker", "exec", "-w", "/root/path with spaces",
+                                    rexec.CONTAINER, "python3", "-c"])
+        self.assertEqual(args[-3], "300.0")
+        self.assertEqual(args[-1], command)
+        self.assertEqual(execute.call_args.kwargs["timeout"], 310)
 
     @patch("subprocess.run")
     def test_environment_applies_to_exec_and_copy(self, execute):
@@ -59,7 +71,8 @@ class RexecTests(unittest.TestCase):
             bridge = runpy.run_path(rexec.__file__)
             bridge["run"]("true")
             self.assertEqual(execute.call_args.args[0][2:5], ["-w", "/reports", "test-core"])
-            self.assertEqual(execute.call_args.kwargs["timeout"], 12.5)
+            self.assertEqual(execute.call_args.args[0][-3], "12.5")
+            self.assertEqual(execute.call_args.kwargs["timeout"], 22.5)
             bridge["run"]("true", "/tmp", None)
             self.assertEqual(execute.call_args.args[0][3], "/tmp")
             self.assertIsNone(execute.call_args.kwargs["timeout"])
@@ -84,10 +97,38 @@ class RexecTests(unittest.TestCase):
 
     @patch("scripts.rexec.subprocess.run")
     def test_concurrent_calls_capture_their_own_output(self, execute):
-        execute.side_effect = lambda args, **_: subprocess.CompletedProcess(args, 0, args[-1] * 6000, "")
+        execute.side_effect = lambda args, **kwargs: completed(args[-1].encode() * 6000)(args, **kwargs)
         with ThreadPoolExecutor(2) as pool:
             self.assertEqual(list(pool.map(rexec.sh, ["a", "b"])), ["a" * 6000, "b" * 6000])
         self.assertEqual(execute.call_count, 2)
+
+    @patch("scripts.rexec.subprocess.run")
+    def test_truncated_streams_save_exact_bytes(self, execute):
+        stdout = b"X" * (rexec.OUTPUT_LIMIT + 1)
+        stderr = b"Y" * (rexec.OUTPUT_LIMIT + 2)
+        execute.side_effect = completed(stdout, stderr)
+        result = rexec.run("produce output")
+        try:
+            self.assertTrue(result.truncated)
+            self.assertEqual(result.stdout, "X" * rexec.OUTPUT_LIMIT)
+            self.assertIn("stderr truncated", result.stderr)
+            self.assertEqual(Path(result.output_files["stdout"]).read_bytes(), stdout)
+            self.assertEqual(Path(result.output_files["stderr"]).read_bytes(), stderr)
+        finally:
+            for path in result.output_files.values():
+                Path(path).unlink()
+
+    @patch("scripts.rexec.subprocess.run")
+    def test_watchdog_timeout_is_distinct_from_exit_124(self, execute):
+        execute.side_effect = completed(b"ordinary output", status=124)
+        self.assertEqual(rexec.run("exit 124", timeout=1).returncode, 124)
+        execute.side_effect = lambda args, **kwargs: completed(
+            b"partial", b"diagnostic" + args[-2].encode(), status=124,
+        )(args, **kwargs)
+        with self.assertRaises(subprocess.TimeoutExpired) as raised:
+            rexec.run("sleep 2", timeout=1)
+        self.assertEqual(raised.exception.timeout, 1)
+        self.assertEqual((raised.exception.stdout, raised.exception.stderr), ("partial", "diagnostic"))
 
     @patch("subprocess.run")
     def test_copy_cli_reports_failure_on_stderr(self, execute):
