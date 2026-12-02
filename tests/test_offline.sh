@@ -8,17 +8,18 @@ runner=(run --rm -T --user "$(id -u):$(id -g)" offline)
 "${compose[@]}" config --quiet
 "${compose[@]}" build offline
 
-printf 'Offline sample report fixture.\n' > samples/offline-text.txt
-printf '\177ELF' > samples/offline-damaged
-cc -x c -o samples/offline-elf - <<'C'
+mkdir -p samples/offline-fixtures
+printf 'Offline sample report fixture.\n' > samples/offline-fixtures/offline-text.txt
+printf '\177ELF' > samples/offline-fixtures/offline-damaged
+cc -x c -o samples/offline-fixtures/offline-elf - <<'C'
 int main(void) { return 0; }
 C
 
-"${compose[@]}" "${runner[@]}" --identify /samples/offline-text.txt --output /reports/offline-text.json
-"${compose[@]}" "${runner[@]}" --identify /samples/offline-elf --output /reports/offline-elf.json
-"${compose[@]}" "${runner[@]}" --identify /samples/offline-damaged --output /reports/offline-damaged.json
-"${compose[@]}" "${runner[@]}" --format markdown /samples/offline-elf > ctf-solutions/offline-elf.md
-"${compose[@]}" "${runner[@]}" --batch --identify /samples --output /reports/batch.jsonl
+"${compose[@]}" "${runner[@]}" --identify /samples/offline-fixtures/offline-text.txt --output /reports/offline-text.json
+"${compose[@]}" "${runner[@]}" --identify /samples/offline-fixtures/offline-elf --output /reports/offline-elf.json
+"${compose[@]}" "${runner[@]}" --identify /samples/offline-fixtures/offline-damaged --output /reports/offline-damaged.json
+"${compose[@]}" "${runner[@]}" --format markdown /samples/offline-fixtures/offline-elf > ctf-solutions/offline-elf.md
+"${compose[@]}" "${runner[@]}" --batch --identify /samples/offline-fixtures --output /reports/batch.jsonl
 
 python3 - <<'PY'
 import hashlib
@@ -27,7 +28,7 @@ from pathlib import Path
 
 reports = []
 for name in ("offline-text.txt", "offline-elf", "offline-damaged"):
-    sample = Path("samples") / name
+    sample = Path("samples/offline-fixtures") / name
     report = json.loads((Path("ctf-solutions") / (sample.stem + ".json")).read_text())
     reports.append(report)
     assert report["name"] == name, report
