@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import struct
 import subprocess
@@ -102,13 +103,30 @@ def elf_architecture(prefix):
     return ELF_ARCHITECTURES.get(machine)
 
 
+def format_markdown(report):
+    fields = (
+        ("Name", json.dumps(report["name"], ensure_ascii=False)[1:-1]),
+        ("Size (bytes)", report["size_bytes"]),
+        ("SHA-256", report["sha256"]),
+        ("MIME type", report["mime_type"]),
+        ("ELF architecture", report.get("architecture", "Unknown")),
+    )
+    lines = ["# Sample report", "", "| Field | Value |", "| --- | --- |"]
+    for label, value in fields:
+        cell = re.sub(r"[^\w .-]", lambda match: f"&#{ord(match[0])};", str(value))
+        lines.append(f"| {label} | {cell} |")
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sample", type=Path)
     parser.add_argument("--identify", action="store_true", help="include a MIME type (requires file)")
+    parser.add_argument("--format", choices=("json", "markdown"), default="json",
+                        help="report format (Markdown includes identification)")
     args = parser.parse_args()
     try:
-        report = inspect_sample(args.sample, identify=args.identify)
+        report = inspect_sample(args.sample, identify=args.identify or args.format == "markdown")
     except OSError as error:
         parser.exit(1, f"{error}\n")
-    print(json.dumps(report))
+    print(format_markdown(report) if args.format == "markdown" else json.dumps(report))
