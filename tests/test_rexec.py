@@ -11,6 +11,29 @@ from scripts import rexec
 
 
 class RexecTests(unittest.TestCase):
+    @patch("subprocess.run")
+    def test_invalid_cli_arguments_do_not_invoke_docker(self, execute):
+        for args in ([], ["unknown", "value"], ["cp_to", "source", "dest", "extra"]):
+            with self.subTest(args=args):
+                stderr = io.StringIO()
+                with patch.object(sys, "argv", [rexec.__file__, *args]), contextlib.redirect_stderr(stderr):
+                    with self.assertRaises(SystemExit) as exited:
+                        runpy.run_path(rexec.__file__, run_name="__main__")
+                self.assertEqual(exited.exception.code, 2)
+                self.assertIn("Usage:", stderr.getvalue())
+        execute.assert_not_called()
+
+    @patch("subprocess.run")
+    def test_cli_translates_signal_exit_to_shell_status(self, execute):
+        execute.return_value = subprocess.CompletedProcess([], -15, "", "")
+        for mode in ("sh", "cp_from"):
+            with self.subTest(mode=mode):
+                with patch.object(sys, "argv", [rexec.__file__, mode, "sample"]), \
+                     contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as exited:
+                        runpy.run_path(rexec.__file__, run_name="__main__")
+                self.assertEqual(exited.exception.code, 143)
+
     @patch("scripts.rexec.subprocess.run")
     def test_long_output_runs_once(self, execute):
         execute.return_value = subprocess.CompletedProcess([], 0, "x" * 6000, "")
@@ -25,7 +48,7 @@ class RexecTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout, result.stderr), (7, "output", "error"))
         execute.assert_called_once_with(
             ["docker", "exec", "-w", "/root/path with spaces", rexec.CONTAINER, "bash", "-c", command],
-            capture_output=True, text=True, timeout=300,
+            capture_output=True, encoding="utf-8", errors="replace", timeout=300,
         )
 
     @patch("scripts.rexec.subprocess.run", side_effect=subprocess.TimeoutExpired([], 300))
@@ -62,3 +85,13 @@ class RexecTests(unittest.TestCase):
         execute.return_value = subprocess.CompletedProcess([], 1, "", "permission denied")
         self.assertEqual(rexec.cp_to("sample.txt"), "[rexec] CP ERROR: permission denied")
         self.assertEqual(rexec.cp_from("/root/sample.txt"), "[rexec] CP ERROR: permission denied")
+
+    @patch("scripts.rexec.subprocess.run")
+    def test_copy_protects_literal_local_paths(self, execute):
+        execute.return_value = subprocess.CompletedProcess([], 0, "", "")
+        rexec.cp_to("--some-file")
+        self.assertEqual(execute.call_args.args[0],
+                         ["docker", "cp", "--", "--some-file", f"{rexec.CONTAINER}:/root/--some-file"])
+        rexec.cp_from("/root/report.txt", "reports:local")
+        self.assertEqual(execute.call_args.args[0],
+                         ["docker", "cp", "--", f"{rexec.CONTAINER}:/root/report.txt", "./reports:local"])

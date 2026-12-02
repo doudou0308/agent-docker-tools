@@ -15,7 +15,8 @@ def run(cmd: str, workdir: str = WORK_DIR, timeout: float = 300) -> subprocess.C
     return subprocess.run(
         ["docker", "exec", "-w", workdir, CONTAINER, "bash", "-c", cmd],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
     )
 
@@ -31,10 +32,15 @@ def sh(cmd: str, workdir: str = WORK_DIR) -> str:
         return f"[rexec] ERROR: {exc}"
 
 
+def _exit_status(returncode: int) -> int:
+    return returncode if returncode >= 0 else 128 - returncode
+
+
 def _copy(source: str, destination: str, success_message: str):
     try:
         result = subprocess.run(
-            ["docker", "cp", source, destination], capture_output=True, text=True, timeout=30
+            ["docker", "cp", "--", source, destination],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=30,
         )
     except subprocess.TimeoutExpired as exc:
         return 124, f"[rexec] CP ERROR: {exc}"
@@ -43,17 +49,25 @@ def _copy(source: str, destination: str, success_message: str):
 
     if result.returncode == 0:
         return 0, success_message
-    status = result.returncode if result.returncode > 0 else 128 - result.returncode
-    return status, f"[rexec] CP ERROR: {result.stderr}"
+    return _exit_status(result.returncode), f"[rexec] CP ERROR: {result.stderr}"
 
 
 def _copy_to(local_path: str, container_path: str):
     target = f"{container_path.rstrip('/')}/{os.path.basename(local_path)}"
-    return _copy(local_path, f"{CONTAINER}:{target}", f"[rexec] Copied {local_path} -> {target}")
+    return _copy(_local_cp_path(local_path), f"{CONTAINER}:{target}",
+                 f"[rexec] Copied {local_path} -> {target}")
 
 
 def _copy_from(container_path: str, local_dir: str):
-    return _copy(f"{CONTAINER}:{container_path}", local_dir, f"[rexec] Copied {container_path} -> {local_dir}")
+    return _copy(f"{CONTAINER}:{container_path}", _local_cp_path(local_dir),
+                 f"[rexec] Copied {container_path} -> {local_dir}")
+
+
+def _local_cp_path(path: str) -> str:
+    # Docker treats relative paths with a colon as container:path.
+    if ":" in path and not os.path.isabs(path) and not os.path.splitdrive(path)[0]:
+        return f"./{path}"
+    return path
 
 
 def cp_to(local_path: str, container_path: str = WORK_DIR) -> str:
@@ -74,11 +88,17 @@ def run_script(script_path: str) -> str:
 
 # CLI 入口
 if __name__ == "__main__":
-    if len(sys.argv) < 3:
-        print("Usage: python3 rexec.py sh <cmd>")
-        print("       python3 rexec.py cp_to <local_path> [container_path]")
-        print("       python3 rexec.py cp_from <container_path> [local_dir]")
-        sys.exit(1)
+    usage = (
+        "Usage: python3 rexec.py sh <cmd>\n"
+        "       python3 rexec.py cp_to <local_path> [container_path]\n"
+        "       python3 rexec.py cp_from <container_path> [local_dir]"
+    )
+    if len(sys.argv) == 2 and sys.argv[1] in ("-h", "--help"):
+        print(usage)
+        sys.exit(0)
+    if len(sys.argv) < 3 or sys.argv[1] not in ("sh", "cp_to", "cp_from"):
+        print(usage, file=sys.stderr)
+        sys.exit(2)
 
     mode = sys.argv[1]
     if mode == "sh":
@@ -92,8 +112,11 @@ if __name__ == "__main__":
             sys.exit(1)
         sys.stdout.write(result.stdout)
         sys.stderr.write(result.stderr)
-        sys.exit(result.returncode)
+        sys.exit(_exit_status(result.returncode))
     if mode in ("cp_to", "cp_from"):
+        if len(sys.argv) > 4:
+            print(usage, file=sys.stderr)
+            sys.exit(2)
         copy, default_dest = (_copy_to, WORK_DIR) if mode == "cp_to" else (_copy_from, ".")
         dest = sys.argv[3] if len(sys.argv) > 3 else default_dest
         status, message = copy(sys.argv[2], dest)
