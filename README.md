@@ -24,10 +24,24 @@ cat ctf-solutions/hello-report.txt
 
 从宿主机编辑脚本，在容器内把报告写入输出目录。样本和报告都排除在镜像构建上下文之外。
 
-在宿主机运行下面的命令，可把前面示例文件的文件名、字节数和 SHA-256 保存为 JSON，供另一台机器核对样本。
+在宿主机运行下面的命令可保存文件名、字节数、SHA-256 和 MIME 类型。识别到受支持的 ELF 架构时，报告也会记录架构。未知的 MIME 类型通常记为 `application/octet-stream`，Markdown 会将未知架构标为 `Unknown`。
 
 ~~~sh
-python3 scripts/sample_info.py samples/hello.txt > ctf-solutions/hello.json
+python3 scripts/sample_info.py --identify --output ctf-solutions/hello.json samples/hello.txt
+python3 scripts/sample_info.py --format markdown --output ctf-solutions/hello.md samples/hello.txt
+~~~
+
+MIME 识别需要系统提供 `file` 命令，脚本只读取样本字节。只需要文件名、大小和哈希时，运行 `python3 scripts/sample_info.py samples/hello.txt` 即可，依赖仅为 Python 3。省略 `--output` 时报告写入标准输出。
+
+## 离线检查
+
+离线镜像只安装 Python 和 `file`，首次构建时需要访问基础镜像与 Debian 包源。运行时容器使用独立的无网络模式，样本和脚本目录只读，报告写到 `ctf-solutions/`。下例在 Linux 上以宿主机用户身份写报告，容器在命令结束后由 Compose 清理。
+
+~~~sh
+docker compose -f compose.offline.yml build offline
+docker compose -f compose.offline.yml run --rm -T --user "$(id -u):$(id -g)" offline \
+  --identify --output /reports/hello.json /samples/hello.txt
+cat ctf-solutions/hello.json
 ~~~
 
 ## 连接 IDE
