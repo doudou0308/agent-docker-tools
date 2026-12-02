@@ -3,6 +3,11 @@ name: Release checks
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Build downloadable release assets for a version such as v0.3.0'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -21,7 +26,9 @@ jobs:
 
   offline-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      BUILDX_NO_DEFAULT_ATTESTATIONS: '1'
     steps:
       - uses: actions/checkout@v4
       - name: Check offline reports from the standalone archive
@@ -29,6 +36,35 @@ jobs:
           python3 scripts/package_core.py "$RUNNER_TEMP/agent-docker-tools-core.zip"
           unzip -q "$RUNNER_TEMP/agent-docker-tools-core.zip" -d "$RUNNER_TEMP"
           bash tests/test_offline.sh "$RUNNER_TEMP/agent-docker-tools-core"
+      - name: Export and verify downloadable assets
+        if: github.event_name == 'workflow_dispatch' && inputs.release_version != ''
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'release_version must use vMAJOR.MINOR.PATCH' >&2
+            exit 1
+          fi
+          assets="$RUNNER_TEMP/release-assets"
+          mkdir -p "$assets"
+          source_zip="agent-docker-tools-core-$RELEASE_VERSION.zip"
+          image_tar="agent-docker-tools-offline-$RELEASE_VERSION-linux-amd64.tar.gz"
+          image="agent-docker-tools-offline:$RELEASE_VERSION"
+          cp "$RUNNER_TEMP/agent-docker-tools-core.zip" "$assets/$source_zip"
+          docker image tag agent-docker-tools-offline:local "$image"
+          docker image save "$image" | gzip -n > "$assets/$image_tar"
+          bash tests/test_offline_bundle.sh "$assets/$image_tar" "$image"
+          cd "$assets"
+          sha256sum "$source_zip" > "$source_zip.sha256"
+          sha256sum "$image_tar" > "$image_tar.sha256"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.release_version != ''
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}/release-assets/
+          if-no-files-found: error
+          compression-level: 0
 
   core-smoke:
     needs: checks

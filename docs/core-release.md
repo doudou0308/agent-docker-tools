@@ -32,6 +32,12 @@ python3 scripts/sample_info.py --identify samples/adt-example.txt
 python3 scripts/sample_info.py --format markdown --output ctf-solutions/adt-example.md samples/adt-example.txt
 ~~~
 
+批量模式会输出按文件名排序的 JSON Lines 清单，跳过子目录和符号链接。某个文件读取失败时，输出含 `error` 的记录，继续检查其余文件，并在结束时返回 1。将清单写到样本目录之外。
+
+~~~sh
+python3 scripts/sample_info.py --batch --identify --output ctf-solutions/samples.jsonl samples
+~~~
+
 要在无网络的容器里检查同一个文件，先构建独立的离线镜像。构建会下载 Python、`file` 和 Debian 基础镜像。运行命令把样本和脚本挂载为只读，并在退出时移除容器。
 
 ~~~sh
@@ -39,6 +45,28 @@ docker compose -f compose.offline.yml build offline
 docker compose -f compose.offline.yml run --rm -T --user "$(id -u):$(id -g)" offline \
   --identify --output /reports/adt-example.json /samples/adt-example.txt
 cat ctf-solutions/adt-example.json
+~~~
+
+### 在断网机器导入离线镜像
+
+在联网机器上从[发行页](https://github.com/doudou0308/agent-docker-tools/releases)下载 Linux amd64 的离线镜像归档及其 `.sha256` 文件。将两个文件一起拷到已安装 Docker Engine 的断网机器。下面以 `v0.3.0` 为例，`version` 应与下载的文件版本一致。
+
+~~~sh
+version=v0.3.0
+archive="agent-docker-tools-offline-${version}-linux-amd64.tar.gz"
+sha256sum -c "$archive.sha256" && docker image load -i "$archive"
+~~~
+
+运行前在当前目录的 `samples/` 中放入要检查的文件。容器挂载样本为只读，并将清单写到 `ctf-solutions/`。
+
+~~~sh
+mkdir -p samples ctf-solutions
+docker run --rm --pull=never --network none --read-only \
+  --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+  --mount "type=bind,src=$PWD/samples,dst=/samples,readonly" \
+  --mount "type=bind,src=$PWD/ctf-solutions,dst=/reports" \
+  "agent-docker-tools-offline:$version" \
+  --batch --identify /samples --output /reports/samples.jsonl
 ~~~
 
 ## IDE 和调试
