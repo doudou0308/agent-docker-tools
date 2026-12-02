@@ -11,6 +11,18 @@ from scripts import rexec
 
 
 class RexecTests(unittest.TestCase):
+    @patch("subprocess.run")
+    def test_invalid_cli_arguments_do_not_invoke_docker(self, execute):
+        for args in ([], ["unknown", "value"], ["cp_to", "source", "dest", "extra"]):
+            with self.subTest(args=args):
+                stderr = io.StringIO()
+                with patch.object(sys, "argv", [rexec.__file__, *args]), contextlib.redirect_stderr(stderr):
+                    with self.assertRaises(SystemExit) as exited:
+                        runpy.run_path(rexec.__file__, run_name="__main__")
+                self.assertEqual(exited.exception.code, 2)
+                self.assertIn("Usage:", stderr.getvalue())
+        execute.assert_not_called()
+
     @patch("scripts.rexec.subprocess.run")
     def test_long_output_runs_once(self, execute):
         execute.return_value = subprocess.CompletedProcess([], 0, "x" * 6000, "")

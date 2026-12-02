@@ -74,11 +74,17 @@ def run_script(script_path: str) -> str:
 
 # CLI 入口
 if __name__ == "__main__":
-    if len(sys.argv) < 3:
-        print("Usage: python3 rexec.py sh <cmd>")
-        print("       python3 rexec.py cp_to <local_path> [container_path]")
-        print("       python3 rexec.py cp_from <container_path> [local_dir]")
-        sys.exit(1)
+    usage = (
+        "Usage: python3 rexec.py sh <cmd>\n"
+        "       python3 rexec.py cp_to <local_path> [container_path]\n"
+        "       python3 rexec.py cp_from <container_path> [local_dir]"
+    )
+    if len(sys.argv) == 2 and sys.argv[1] in ("-h", "--help"):
+        print(usage)
+        sys.exit(0)
+    if len(sys.argv) < 3 or sys.argv[1] not in ("sh", "cp_to", "cp_from"):
+        print(usage, file=sys.stderr)
+        sys.exit(2)
 
     mode = sys.argv[1]
     if mode == "sh":
@@ -94,6 +100,9 @@ if __name__ == "__main__":
         sys.stderr.write(result.stderr)
         sys.exit(result.returncode)
     if mode in ("cp_to", "cp_from"):
+        if len(sys.argv) > 4:
+            print(usage, file=sys.stderr)
+            sys.exit(2)
         copy, default_dest = (_copy_to, WORK_DIR) if mode == "cp_to" else (_copy_from, ".")
         dest = sys.argv[3] if len(sys.argv) > 3 else default_dest
         status, message = copy(sys.argv[2], dest)
