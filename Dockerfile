@@ -46,6 +46,6 @@ RUN sed -i 's/\r$//' /opt/entrypoint.sh /opt/stop-children.sh && chmod 0755 /opt
 
 WORKDIR /root
 EXPOSE 8766/tcp
-HEALTHCHECK --interval=15s --timeout=8s --start-period=120s --retries=3 \
+HEALTHCHECK --interval=15s --timeout=8s --start-period=180s --retries=3 \
     CMD ["/opt/tools/ghidra-mcp/venv/bin/python", "/opt/tools/ghidra-mcp/healthcheck.py"]
 ENTRYPOINT ["/opt/entrypoint.sh"]

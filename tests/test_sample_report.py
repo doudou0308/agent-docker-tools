@@ -84,6 +84,7 @@ class SampleReportTests(unittest.TestCase):
             "mime_type": "text/plain",
         })
         self.assertIn("a&#124;&#60;script&#62;&#92;n", contents)
+        self.assertIn("| MIME type | text/plain |", contents)
         self.assertIn("| ELF architecture | Unknown |", contents)
         self.assertEqual(len(contents.splitlines()), 9)
 

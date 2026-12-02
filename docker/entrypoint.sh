@@ -23,9 +23,9 @@ check_children() {
 }
 
 require_ready() {
-    local service=$1 expires=$((SECONDS + 60))
+    local service=$1
     shift
-    while ((SECONDS < expires)); do
+    while ((SECONDS < ready_deadline)); do
         check_children "Waiting for $service"
         if "$@" >/dev/null 2>&1; then
             printf 'agent-docker-tools: %s is ready.\n' "$service"
@@ -33,9 +33,11 @@ require_ready() {
         fi
         sleep 2
     done
-    abort "$service did not become ready in time."
+    abort "$service did not become ready within the ${ready_timeout}s startup budget."
 }
 
+ready_timeout=${ADT_READY_TIMEOUT:-180}
+[[ "$ready_timeout" =~ ^[1-9][0-9]{0,3}$ ]] || abort 'ADT_READY_TIMEOUT must be between 1 and 9999 seconds.'
 ghidra=${ADT_GHIDRA_HOME:-${GHIDRA_HOME:-/opt/tools/ghidra}}
 java=${ADT_JAVA_HOME:-${JAVA_HOME:-/usr/lib/jvm/java-21}}/bin/java
 install_dir=/opt/tools/ghidra-mcp
@@ -54,9 +56,10 @@ rest_url=http://127.0.0.1:8089
 shopt -s nullglob
 jars=("$extension" "$ghidra"/Ghidra/*/*/lib/*.jar)
 java_path=$(IFS=:; printf '%s' "${jars[*]}")
+ready_deadline=$((SECONDS + ready_timeout))
 
 "$java" -cp "$java_path" "-Dghidra.home=$ghidra" \
-    -Dapplication.name=GhidraMCP -XX:+UseG1GC -Xmx4g \
+    -Dapplication.name=GhidraMCP -XX:+UseG1GC -XX:MaxRAMPercentage=70 \
     com.xebyte.headless.GhidraMCPHeadlessServer --bind 127.0.0.1 --port 8089 &
 children+=("$!")
 require_ready 'Ghidra REST' curl --noproxy '*' --fail --silent --max-time 2 \

@@ -5,7 +5,7 @@ Trae 或 IDE 用于查看本地样本分析结果。样本放在宿主机的 `sa
 ## 本地样本检查
 
 ```sh
-docker compose up --build --wait --wait-timeout 180
+docker compose up --build --wait --wait-timeout 240
 docker compose exec -T agent file /root/challenges/example.txt
 ```
 

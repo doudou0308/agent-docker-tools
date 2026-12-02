@@ -9,7 +9,7 @@
 ~~~sh
 mkdir -p samples
 printf 'hello from agent-docker-tools\n' > samples/hello.txt
-docker compose up --build --wait --wait-timeout 180
+docker compose up --build --wait --wait-timeout 240
 docker compose exec -T agent sh -c 'file /root/challenges/hello.txt > /root/ctf-solutions/hello-report.txt'
 cat ctf-solutions/hello-report.txt
 ~~~
@@ -64,12 +64,14 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 
 从 Trae 使用时，可以同时打开 [工作区说明](agent-work/CLAUDE.md)和独立维护的 [ctf-wiki](https://github.com/doudou0308/ctf-wiki)。
 
+支持 stdio 的客户端可以直接调用只读样本报告服务。服务在宿主机运行，只读取指定样本目录内的文件。安装方式和客户端启动参数见[核心版说明](docs/core-release.md#通过-stdio-调用样本报告)。
+
 ## 按需调试和调用脚本
 
-需要将调试器附加到容器进程时，加载调试覆盖文件。它只增加 `SYS_PTRACE`。默认配置使用 Docker 的 seccomp 策略、移除 `NET_RAW` 并启用 `no-new-privileges`。
+默认容器使用内部网络，核心 MCP 端口仅发布到宿主机回环地址。容器移除全部 Linux capabilities，启用 `no-new-privileges`，并限制内存、CPU 和进程数。需要将调试器附加到容器进程时，加载调试覆盖文件以增加 `SYS_PTRACE`。
 
 ~~~sh
-docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 180
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240
 ~~~
 
 宿主机上导入 `scripts.rexec` 后，`sh(command)` 返回合并后的文本。需要分别读取输出和退出码时，使用 `run(command)` 返回值里的 `stdout`、`stderr` 和 `returncode`。`run()` 超时会抛出 `subprocess.TimeoutExpired`。
@@ -78,15 +80,18 @@ docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wai
 
 ## 配置下载源与代理
 
-需要时在仓库根目录的 `.env` 中配置以下变量。使用能从相应构建环境或运行容器访问的地址。
+需要时在仓库根目录的 `.env` 中配置以下变量。代理用于镜像构建。
 
 | 变量 | 用途 |
 | --- | --- |
 | `ADT_BUILD_HTTP_PROXY`、`ADT_BUILD_HTTPS_PROXY` | 镜像构建时使用的代理 |
-| `ADT_HTTP_PROXY`、`ADT_HTTPS_PROXY` | 容器运行时使用的代理 |
 | `ADT_PIP_INDEX_URL` | 构建时使用的 Python 软件源，默认为官方 PyPI |
+| `ADT_READY_TIMEOUT` | Ghidra REST 和 MCP SSE 共用的启动预算，默认 180 秒 |
+| `ADT_MEM_LIMIT`、`ADT_CPUS`、`ADT_PIDS_LIMIT` | 核心容器上限，默认为 8 GiB、4 个 CPU、512 个进程 |
 
 代理变量可设为空。Python 软件源为空时使用官方 PyPI。
+
+调大启动预算时，相应调大 Compose 的 `--wait-timeout`。
 
 ## 许可证和依赖
 

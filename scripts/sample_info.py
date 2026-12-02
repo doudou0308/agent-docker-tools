@@ -118,7 +118,7 @@ def format_markdown(report):
     )
     lines = ["# Sample report", "", "| Field | Value |", "| --- | --- |"]
     for label, value in fields:
-        cell = re.sub(r"[^\w .-]", lambda match: f"&#{ord(match[0])};", str(value))
+        cell = re.sub(r"[^\w ./-]", lambda match: f"&#{ord(match[0])};", str(value))
         lines.append(f"| {label} | {cell} |")
     return "\n".join(lines)
 

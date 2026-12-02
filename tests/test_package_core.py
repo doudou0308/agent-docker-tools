@@ -27,6 +27,7 @@ class CorePackageTests(unittest.TestCase):
             "docker/stop-children.sh",
             "samples/.gitkeep",
             "scripts/rexec.py",
+            "scripts/report_mcp.py",
             "scripts/sample_info.py",
         }
         known_notice_hashes = {

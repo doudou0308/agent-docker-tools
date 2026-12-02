@@ -8,7 +8,7 @@
 
 ~~~sh
 printf 'agent-docker-tools example\n' > samples/adt-example.txt
-docker compose up --build --wait --wait-timeout 180
+docker compose up --build --wait --wait-timeout 240
 docker compose exec -T agent sh -c 'file /root/challenges/adt-example.txt > /root/ctf-solutions/adt-example.txt'
 cat ctf-solutions/adt-example.txt
 ~~~
@@ -80,12 +80,20 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 本地进程需要调试时，使用覆盖文件增加 `SYS_PTRACE`。
 
 ~~~sh
-docker compose -f compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 180
+docker compose -f compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240
 ~~~
+
+### 通过 stdio 调用样本报告
+
+在宿主机的 Python 3.10 或更新版本虚拟环境中安装 `mcp==1.28.1`。把客户端的启动目录设为解压后的核心版目录，命令设为虚拟环境中的 Python，参数设为 `-m scripts.report_mcp`。可以在命令末尾用 `--samples-dir` 指定样本目录。
+
+`adt_identify` 接受样本目录内的相对路径，例如 `adt-example.txt`，返回字节数和 SHA-256。设置 `identify` 为 `true` 时，借助宿主机的 `file` 添加 MIME 类型和可识别的 ELF 架构。
 
 ## 下载源和代理
 
-可在解压目录的 `.env` 中指定 `ADT_BUILD_HTTP_PROXY`、`ADT_BUILD_HTTPS_PROXY` 和 `ADT_PIP_INDEX_URL`。容器运行时使用 `ADT_HTTP_PROXY` 和 `ADT_HTTPS_PROXY`。置空代理变量可以显式禁用相应代理。
+可在解压目录的 `.env` 中指定 `ADT_BUILD_HTTP_PROXY`、`ADT_BUILD_HTTPS_PROXY` 和 `ADT_PIP_INDEX_URL`。置空代理变量可以显式禁用构建代理。
+
+核心容器默认使用内部网络，内存、CPU 和进程数的上限分别为 8 GiB、4 和 512。可通过 `ADT_MEM_LIMIT`、`ADT_CPUS`、`ADT_PIDS_LIMIT` 调整。Ghidra REST 与 MCP SSE 共用 180 秒启动预算。用 `ADT_READY_TIMEOUT` 调整预算时，同时更新 Compose 的 `--wait-timeout`。
 
 ## 许可证和依赖来源
 

@@ -18,6 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s tests
+      - name: Check sample report MCP over stdio
+        run: |
+          python3 -m venv "$RUNNER_TEMP/report-mcp"
+          "$RUNNER_TEMP/report-mcp/bin/pip" install 'mcp==1.28.1'
+          "$RUNNER_TEMP/report-mcp/bin/python" -m unittest discover -s tests -p test_report_mcp.py
       - run: bash -n docker/entrypoint.sh
       - run: bash tests/test_shutdown.sh
       - run: |
@@ -87,13 +92,23 @@ jobs:
           cd "$RUNNER_TEMP/agent-docker-tools-core"
           mkdir -p samples
           printf 'A plain text fixture for the release check.\n' > samples/sample.txt
-          docker compose up --no-build --wait --wait-timeout 180
+          docker compose up --no-build --wait --wait-timeout 240
           container=$(docker compose ps -q agent)
           test "$(docker compose port agent 8766)" = "127.0.0.1:8766"
           test "$(docker inspect "$container" --format '{{len .HostConfig.PortBindings}}')" = 1
           docker run --rm --network host \
             --entrypoint /opt/tools/ghidra-mcp/venv/bin/python agent-docker-tools:local \
             /opt/tools/ghidra-mcp/healthcheck.py --sse-only
+      - name: Check the default network and resource limits
+        run: |
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          container=$(docker compose ps -q agent)
+          network=$(docker inspect "$container" --format '{{.HostConfig.NetworkMode}}')
+          test "$(docker network inspect "$network" --format '{{.Internal}}')" = true
+          docker compose exec -T agent awk '$2 == "00000000" { exit 1 }' /proc/net/route
+          test "$(docker inspect "$container" --format '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.RestartPolicy.Name}}')" = '512 8589934592 4000000000 no'
+          caps=$(docker inspect "$container" --format '{{json .HostConfig.CapDrop}}')
+          case "$caps" in '["ALL"]'|'["CAP_ALL"]') ;; *) exit 1 ;; esac
       - name: Check licenses, read-only mounts and report output
         run: |
           set -x
@@ -128,7 +143,7 @@ jobs:
           cd "$RUNNER_TEMP/agent-docker-tools-core"
           export COMPOSE_FILE="$COMPOSE_FILE:docker-compose.debug.yml"
           docker compose down
-          docker compose up --no-build --wait --wait-timeout 180
+          docker compose up --no-build --wait --wait-timeout 240
           container=$(docker compose ps -q agent)
           cap_add=$(docker inspect "$container" --format '{{json .HostConfig.CapAdd}}')
           case "$cap_add" in '["SYS_PTRACE"]'|'["CAP_SYS_PTRACE"]') ;; *) exit 1 ;; esac
