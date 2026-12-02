@@ -9,3 +9,6 @@ docker/**
 !docker/stop-children.sh
 !docker/licenses/ghidra-mcp.LICENSE
 !docker/licenses/ghidra-mcp.NOTICE
+!scripts/
+scripts/**
+!scripts/sample_info.py

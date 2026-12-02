@@ -6,5 +6,6 @@ RUN set -eu; \
     rm -rf /var/lib/apt/lists/*
 
 COPY LICENSE /usr/share/doc/agent-docker-tools/copyright
-ENTRYPOINT ["python3", "/scripts/sample_info.py"]
+COPY scripts/sample_info.py /opt/agent-docker-tools/sample_info.py
+ENTRYPOINT ["python3", "/opt/agent-docker-tools/sample_info.py"]
 CMD ["--help"]

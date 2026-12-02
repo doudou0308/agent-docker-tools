@@ -18,15 +18,18 @@ C
 "${compose[@]}" "${runner[@]}" --identify /samples/offline-elf --output /reports/offline-elf.json
 "${compose[@]}" "${runner[@]}" --identify /samples/offline-damaged --output /reports/offline-damaged.json
 "${compose[@]}" "${runner[@]}" --format markdown /samples/offline-elf > ctf-solutions/offline-elf.md
+"${compose[@]}" "${runner[@]}" --batch --identify /samples --output /reports/batch.jsonl
 
 python3 - <<'PY'
 import hashlib
 import json
 from pathlib import Path
 
+reports = []
 for name in ("offline-text.txt", "offline-elf", "offline-damaged"):
     sample = Path("samples") / name
     report = json.loads((Path("ctf-solutions") / (sample.stem + ".json")).read_text())
+    reports.append(report)
     assert report["name"] == name, report
     assert report["size_bytes"] == sample.stat().st_size, report
     assert report["sha256"] == hashlib.sha256(sample.read_bytes()).hexdigest(), report
@@ -40,6 +43,9 @@ for name in ("offline-text.txt", "offline-elf", "offline-damaged"):
 
 markdown = Path("ctf-solutions/offline-elf.md").read_text()
 assert "| ELF architecture | x86_64 |" in markdown, markdown
+batch_path = Path("ctf-solutions/batch.jsonl")
+batch = [json.loads(line) for line in batch_path.read_text().splitlines()]
+assert batch == sorted(reports, key=lambda report: report["name"]), batch
 PY
 
 "${compose[@]}" run --rm -T --user "$(id -u):$(id -g)" --entrypoint python3 offline - <<'PY'
