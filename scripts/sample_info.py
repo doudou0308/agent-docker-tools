@@ -3,15 +3,32 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
+import stat
+
+
+def open_sample(path):
+    if not path.is_file():
+        raise OSError(f"expected a regular file: {path}")
+
+    def open_without_blocking(name, flags):
+        return os.open(name, flags | getattr(os, "O_NONBLOCK", 0))
+
+    stream = open(path, "rb", opener=open_without_blocking)
+    try:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise OSError(f"expected a regular file: {path}")
+    except BaseException:
+        stream.close()
+        raise
+    return stream
 
 
 def fingerprint(path):
-    if not path.is_file():
-        raise OSError(f"expected a regular file: {path}")
     digest = hashlib.sha256()
     size = 0
-    with path.open("rb") as stream:
+    with open_sample(path) as stream:
         while True:
             block = stream.read(1024 * 1024)
             if not block:
