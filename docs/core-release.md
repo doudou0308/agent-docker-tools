@@ -109,9 +109,16 @@ docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/an
 
 ### 通过 stdio 调用样本报告
 
-在宿主机的 Python 3.10 或更新版本虚拟环境中安装 `mcp==1.28.1`。把客户端的启动目录设为解压后的核心版目录，命令设为虚拟环境中的 Python，参数设为 `-m scripts.report_mcp`。可以在命令末尾用 `--samples-dir` 指定样本目录。
+在运行客户端的机器上，用 Python 3.10 或更新版本创建虚拟环境并安装 `mcp==1.28.1`。把虚拟环境 Python 的绝对路径设为启动命令，第一个参数使用 `scripts/report_mcp.py` 的绝对路径。从仓库或解压目录启动时也可继续使用 `-m scripts.report_mcp`。
 
-`adt_identify` 接受样本目录内的相对路径，例如 `adt-example.txt`，返回字节数和 SHA-256。设置 `identify` 为 `true` 时，借助宿主机的 `file` 添加 MIME 类型和可识别的 ELF 架构。
+- `adt_identify` 接受 `samples/` 内的相对路径，返回字节数和 SHA-256。设置 `identify=true` 时，使用宿主机的 `file` 添加 MIME 类型和可识别的 ELF 架构。
+- `adt_get` 读取 `ctf-solutions/` 内的 JSON、JSONL、Markdown 或文本报告。预览最多 32 KiB，超出时返回 `truncated: true`。
+- `adt_status` 查询本机 Docker 中指定容器的运行状态和健康摘要。Docker 不可用时返回结构化错误。
+- `adt_capabilities` 返回预览限制以及本机是否有 Docker CLI 和 `file`。
+
+用 `--samples-dir`、`--reports-dir` 和 `--container` 覆盖默认值。样本和报告目录应由宿主机操作员控制。用 `--audit-log` 指定这两个目录之外的可写 JSONL 路径，可记录工具名、UTC 时间、耗时和成败。样本名和报告内容属于工具结果。
+
+DSH 用户可在 `cordis.patch.yml` 的 `insert` 列表中加入示例条目，并替换 Python 和脚本路径。Windows 上的 DSH 使用 Windows 文件路径。若 Docker 在独立 Kali 虚拟机上，Windows 客户端能读取本机目录，容器状态查询需要在拥有 Docker CLI 的那一侧运行。已有 Ghidra SSE 地址仍应在支持 SSE 的 IDE 中配置。[DSH 注册示例](agent-work/dsh-registration.yml)
 
 ## 下载源和代理
 

@@ -16,6 +16,7 @@ class CorePackageTests(unittest.TestCase):
             "LICENSE",
             ".claude/CLAUDE.md",
             "agent-work/CLAUDE.md",
+            "agent-work/dsh-registration.yml",
             "compose.hardened.yml",
             "docker-compose.yml",
             "scripts/analysis_smoke.py",

@@ -64,7 +64,7 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 
 从 Trae 使用时，可以同时打开 [工作区说明](agent-work/CLAUDE.md)和独立维护的 [ctf-wiki](https://github.com/doudou0308/ctf-wiki)。
 
-支持 stdio 的客户端可以直接调用只读样本报告服务。服务在宿主机运行，只读取指定样本目录内的文件。安装方式和客户端启动参数见[核心版说明](docs/core-release.md#通过-stdio-调用样本报告)。
+支持 stdio 的客户端可以查询本地样本指纹、读取文本报告并查看 Docker 容器状态。安装方法和 DSH 注册示例见[核心版说明](docs/core-release.md#通过-stdio-调用样本报告)。
 
 ## 按需调试和调用脚本
 

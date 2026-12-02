@@ -2,6 +2,7 @@ import asyncio
 from datetime import timedelta
 import hashlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 import sys
@@ -25,23 +26,36 @@ class ReportMcpTests(unittest.TestCase):
             root = Path(directory)
             samples = root / "samples"
             samples.mkdir()
+            reports = root / "reports"
+            reports.mkdir()
+            audit = root / "audit.jsonl"
+            report_name = "报告.md"
+            (reports / report_name).write_bytes(b"x" * 40000)
+            (reports / ".private.jsonl").write_bytes(b"private")
             name = "样本.txt"
             (samples / name).write_bytes(b"report fixture")
             external = root / "external"
             external.write_bytes(b"outside")
             if os.name != "nt":
                 (samples / "external link").symlink_to(external)
+                (reports / "external.md").symlink_to(external)
+                (reports / "hidden.md").symlink_to(reports / ".private.jsonl")
             params = StdioServerParameters(
                 command=sys.executable,
-                args=["-m", "scripts.report_mcp", "--samples-dir", str(samples)],
-                cwd=ROOT,
+                args=[str(ROOT / "scripts" / "report_mcp.py"), "--samples-dir", str(samples),
+                      "--reports-dir", str(reports), "--audit-log", str(audit),
+                      "--container", "adt-reports-mcp-test-unavailable"],
+                cwd=root,
             )
             async with stdio_client(params) as (read, write):
                 async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=10)) as client:
                     await client.initialize()
                     tools = (await client.list_tools()).tools
-                    self.assertEqual([tool.name for tool in tools], ["adt_identify"])
-                    self.assertTrue(tools[0].annotations.readOnlyHint)
+                    self.assertCountEqual(
+                        [tool.name for tool in tools],
+                        ["adt_identify", "adt_get", "adt_status", "adt_capabilities"],
+                    )
+                    self.assertTrue(all(tool.annotations.readOnlyHint for tool in tools))
                     result = await client.call_tool("adt_identify", {"sample": name})
                     self.assertFalse(result.isError)
                     self.assertEqual(result.structuredContent, {
@@ -55,3 +69,23 @@ class ReportMcpTests(unittest.TestCase):
                     for sample in denied:
                         result = await client.call_tool("adt_identify", {"sample": sample})
                         self.assertTrue(result.isError)
+                    result = await client.call_tool("adt_get", {"report": report_name})
+                    self.assertFalse(result.isError)
+                    self.assertEqual(result.structuredContent, {
+                        "report": report_name, "text": "x" * 32768, "truncated": True,
+                    })
+                    denied_reports = [".private.jsonl", "../external", str(reports / report_name)]
+                    if os.name != "nt":
+                        denied_reports.extend(["external.md", "hidden.md"])
+                    for report in denied_reports:
+                        result = await client.call_tool("adt_get", {"report": report})
+                        self.assertTrue(result.isError)
+                    status = await client.call_tool("adt_status", {})
+                    self.assertFalse(status.isError)
+                    state = status.structuredContent
+                    self.assertTrue(state.get("error") or state["state"] == "missing")
+            events = [json.loads(line) for line in audit.read_text(encoding="utf-8").splitlines()]
+            self.assertTrue(any(event["tool"] == "adt_get" and event["success"] for event in events))
+            self.assertTrue(any(event["tool"] == "adt_get" and not event["success"] for event in events))
+            self.assertTrue(all(set(event) == {"tool", "timestamp", "elapsed_ms", "success"}
+                                for event in events))

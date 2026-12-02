@@ -19,6 +19,7 @@ FILES = {
     "README.md": "docs/core-release.md",
     "agent-work/.mcp.json": "agent-work/.mcp.json",
     "agent-work/CLAUDE.md": "agent-work/CLAUDE.md",
+    "agent-work/dsh-registration.yml": "agent-work/dsh-registration.yml",
     "compose.hardened.yml": "compose.hardened.yml",
     "compose.offline.yml": "compose.offline.yml",
     "compose.yml": "docker-compose.yml",

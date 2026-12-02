@@ -1,43 +1,182 @@
-"""Expose read-only local sample reports over MCP stdio."""
+"""Expose read-only local analysis tools over MCP stdio."""
 
 import argparse
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import time
+from contextlib import nullcontext
+from datetime import datetime, timezone
+from functools import wraps
 from pathlib import Path
+from threading import Lock
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from scripts.sample_info import inspect_sample
+if __package__:
+    from .sample_info import inspect_sample, open_sample
+else:
+    from sample_info import inspect_sample, open_sample
 
 
-def create_server(samples: Path) -> FastMCP:
-    root = samples.resolve()
+REPORT_LIMIT = 32768
+REPORT_SUFFIXES = {".json", ".jsonl", ".md", ".txt"}
+ROOT = Path(__file__).resolve().parents[1]
+READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+
+
+def resolve_file(root, name):
+    relative = Path(name)
+    if not relative.parts or relative.anchor or ".." in relative.parts:
+        raise ValueError("path must be relative to its configured directory")
+    try:
+        path = (root / relative).resolve(strict=True)
+    except (OSError, RuntimeError) as error:
+        raise ValueError("file could not be resolved") from error
+    if not path.is_relative_to(root):
+        raise ValueError("file must resolve inside its configured directory")
+    return path
+
+
+def read_report(root, path):
+    if os.name == "nt":
+        with open_sample(path) as stream:
+            return stream.read(REPORT_LIMIT + 1)
+
+    # Anchor the open to the report directory when a container can write there.
+    # Replacing a checked path component with a symlink must not redirect a read.
+    directories = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    folder = os.open(root, directories)
+    try:
+        parts = path.relative_to(root).parts
+        for part in parts[:-1]:
+            child = os.open(part, directories, dir_fd=folder)
+            os.close(folder)
+            folder = child
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=folder)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise OSError("expected a regular file")
+            return stream.read(REPORT_LIMIT + 1)
+    finally:
+        os.close(folder)
+
+
+def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
+                  container: str = "agent-docker-tools", audit=None) -> FastMCP:
+    samples, reports = samples.resolve(), reports.resolve()
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", container):
+        raise ValueError("invalid Docker container name")
     server = FastMCP("agent-docker-tools-reports")
+    audit_lock = Lock()
 
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    def record(tool):
+        if audit is None:
+            return tool
+
+        @wraps(tool)
+        def call(*args, **kwargs):
+            start = time.monotonic()
+            success = False
+            try:
+                result = tool(*args, **kwargs)
+                success = "error" not in result
+                return result
+            finally:
+                entry = {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "tool": tool.__name__,
+                    "success": success,
+                    "elapsed_ms": round(1000 * (time.monotonic() - start)),
+                }
+                with audit_lock:
+                    audit.write(json.dumps(entry) + "\n")
+                    audit.flush()
+        return call
+
+    @server.tool(annotations=READ_ONLY)
+    @record
     def adt_identify(sample: str, identify: bool = False) -> dict[str, str | int]:
         """Return size and SHA-256 for a file relative to the samples directory.
 
         Set identify to include MIME type and recognized ELF architecture.
         """
-        relative = Path(sample)
-        if relative.anchor or ".." in relative.parts:
-            raise ValueError("sample must be a path relative to the samples directory")
-        try:
-            path = (root / relative).resolve(strict=True)
-        except (OSError, RuntimeError) as error:
-            raise ValueError("sample could not be resolved") from error
-        if not path.is_relative_to(root):
-            raise ValueError("sample must resolve inside the samples directory")
+        path = resolve_file(samples, sample)
         try:
             return inspect_sample(path, identify=identify)
         except OSError as error:
             raise ValueError(error.strerror or str(error).replace(str(path), sample)) from error
+
+    @server.tool(annotations=READ_ONLY)
+    @record
+    def adt_get(report: str) -> dict[str, str | bool]:
+        """Read up to 32 KiB of a local text report relative to the reports directory."""
+        path = resolve_file(reports, report)
+        if path.suffix.lower() not in REPORT_SUFFIXES or any(
+            part.startswith(".") for part in (*Path(report).parts, *path.relative_to(reports).parts)
+        ):
+            raise ValueError("report must be a visible JSON, JSONL, Markdown, or text file")
+        try:
+            data = read_report(reports, path)
+        except OSError as error:
+            raise ValueError("report could not be read") from error
+        return {
+            "report": report,
+            "text": data[:REPORT_LIMIT].decode("utf-8", "replace"),
+            "truncated": len(data) > REPORT_LIMIT,
+        }
+
+    @server.tool(annotations=READ_ONLY)
+    @record
+    def adt_status() -> dict[str, str | bool]:
+        """Read the configured local container's state and health summary."""
+        try:
+            result = subprocess.run(
+                ["docker", "container", "ls", "--all", "--filter", f"name=^/{re.escape(container)}$",
+                 "--format", "{{.State}}\t{{.Status}}"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return {"container": container, "error": "Docker is unavailable or did not respond"}
+        if result.returncode:
+            return {"container": container, "error": "Docker could not list containers"}
+        state, _, status = result.stdout.strip().partition("\t")
+        return {"container": container, "running": state == "running", "state": state or "missing",
+                "status": status}
+
+    @server.tool(annotations=READ_ONLY)
+    @record
+    def adt_capabilities() -> dict[str, str | int | bool]:
+        """Describe the local report limits and optional dependencies."""
+        return {
+            "report_preview_bytes": REPORT_LIMIT,
+            "docker_cli_available": shutil.which("docker") is not None,
+            "mime_detection_available": shutil.which("file") is not None,
+            "transport": "stdio",
+        }
 
     return server
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--samples-dir", type=Path, default=Path(__file__).resolve().parents[1] / "samples",
+    parser.add_argument("--samples-dir", type=Path, default=ROOT / "samples",
                         help="directory the server may read")
-    create_server(parser.parse_args().samples_dir).run(transport="stdio")
+    parser.add_argument("--reports-dir", type=Path, default=ROOT / "ctf-solutions",
+                        help="directory containing text reports")
+    parser.add_argument("--container", default=os.environ.get("ADT_CONTAINER") or "agent-docker-tools",
+                        help="container queried by adt_status")
+    parser.add_argument("--audit-log", type=Path, help="optional host-only JSONL audit path")
+    args = parser.parse_args()
+    if args.audit_log and any(
+        args.audit_log.resolve().is_relative_to(root.resolve())
+        for root in (args.samples_dir, args.reports_dir)
+    ):
+        parser.error("--audit-log must be outside the samples and reports directories")
+    audit_context = args.audit_log.open("a", encoding="utf-8") if args.audit_log else nullcontext()
+    with audit_context as audit:
+        create_server(args.samples_dir, args.reports_dir, args.container, audit).run(transport="stdio")
