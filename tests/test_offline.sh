@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "${1:?pass the standalone package directory}"
+compose=(docker compose -f compose.offline.yml)
+runner=(run --rm -T --user "$(id -u):$(id -g)" offline)
+
+"${compose[@]}" config --quiet
+"${compose[@]}" build offline
+
+printf 'Offline sample report fixture.\n' > samples/offline-text.txt
+printf '\177ELF' > samples/offline-damaged
+cc -x c -o samples/offline-elf - <<'C'
+int main(void) { return 0; }
+C
+
+"${compose[@]}" "${runner[@]}" --identify /samples/offline-text.txt --output /reports/offline-text.json
+"${compose[@]}" "${runner[@]}" --identify /samples/offline-elf --output /reports/offline-elf.json
+"${compose[@]}" "${runner[@]}" --identify /samples/offline-damaged --output /reports/offline-damaged.json
+"${compose[@]}" "${runner[@]}" --format markdown /samples/offline-elf > ctf-solutions/offline-elf.md
+
+python3 - <<'PY'
+import hashlib
+import json
+from pathlib import Path
+
+for name in ("offline-text.txt", "offline-elf", "offline-damaged"):
+    sample = Path("samples") / name
+    report = json.loads((Path("ctf-solutions") / (sample.stem + ".json")).read_text())
+    assert report["name"] == name, report
+    assert report["size_bytes"] == sample.stat().st_size, report
+    assert report["sha256"] == hashlib.sha256(sample.read_bytes()).hexdigest(), report
+    if name == "offline-elf":
+        assert report["architecture"] == "x86_64", report
+        assert report["mime_type"] in ("application/x-executable", "application/x-pie-executable"), report
+    else:
+        assert "architecture" not in report, report
+        if name.endswith(".txt"):
+            assert report["mime_type"] == "text/plain", report
+
+markdown = Path("ctf-solutions/offline-elf.md").read_text()
+assert "| ELF architecture | x86_64 |" in markdown, markdown
+PY
+
+"${compose[@]}" run --rm -T --user "$(id -u):$(id -g)" --entrypoint python3 offline - <<'PY'
+from pathlib import Path
+
+assert {entry.name for entry in Path("/sys/class/net").iterdir()} == {"lo"}
+mounts = {}
+for line in Path("/proc/self/mountinfo").read_text().splitlines():
+    fields = line.split()
+    mounts[fields[4]] = fields[5].split(",")
+for directory in ("/samples", "/scripts", "/"):
+    assert "ro" in mounts[directory], (directory, mounts[directory])
+assert "rw" in mounts["/reports"], mounts["/reports"]
+PY
