@@ -74,6 +74,8 @@ docker run --rm --pull=never --network none --read-only \
 
 ## IDE 和调试
 
+核心镜像内置 `adt-tools`。用 `docker compose exec -T agent adt-tools list` 查看可调用的原生工具，用 `docker compose exec -T agent adt-tools run file_type adt-example.txt` 获取实际输出。DSH 可使用 `adt-toolbox` 的 stdio 注册条目，按同一份索引调用。示例同时覆盖本机 Docker 和通过 SSH 连接 Kali。[Agent 工具索引](agent-work/CLAUDE.md#按用途调用容器工具)
+
 将 [MCP 配置](agent-work/.mcp.json)载入 IDE。ZIP 包含 [IDE 工作区说明](agent-work/CLAUDE.md)与其链接的[项目操作说明](.claude/CLAUDE.md)。GhidraMCP 的 SSE 地址为 `http://127.0.0.1:8766/sse`，只在 Docker 宿主机回环地址发布。若 IDE 与 Docker 不在同一台机器，可在 IDE 所在机器建立 SSH 转发。
 
 ~~~sh

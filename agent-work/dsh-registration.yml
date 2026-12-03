@@ -8,3 +8,12 @@
         command: "C:/path/to/venv/Scripts/python.exe"
         args:
           - "C:/path/to/agent-docker-tools/scripts/report_mcp.py"
+
+    # Docker CLI on the DSH machine. For a remote engine see CLAUDE.md.
+    - id: adt-toolbox-mcp
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: adt-toolbox
+        transport: stdio
+        command: docker
+        args: [exec, -i, agent-docker-tools, adt-tools, mcp]

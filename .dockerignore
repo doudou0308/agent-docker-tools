@@ -4,6 +4,7 @@
 !LICENSE
 !docker/
 docker/**
+!docker/adt_tools.py
 !docker/entrypoint.sh
 !docker/healthcheck.py
 !docker/mcp_relay.py

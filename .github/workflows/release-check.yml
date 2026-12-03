@@ -23,6 +23,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/report-mcp"
           "$RUNNER_TEMP/report-mcp/bin/pip" install 'mcp==1.28.1'
           "$RUNNER_TEMP/report-mcp/bin/python" -m unittest discover -s tests -p test_report_mcp.py
+          "$RUNNER_TEMP/report-mcp/bin/python" -m unittest discover -s tests -p test_adt_tools.py
       - run: bash -n docker/entrypoint.sh
       - run: bash tests/test_shutdown.sh
       - run: |
@@ -102,6 +103,13 @@ jobs:
           docker run --rm --network host \
             --entrypoint /opt/tools/ghidra-mcp/venv/bin/python agent-docker-tools:local \
             /opt/tools/ghidra-mcp/healthcheck.py --sse-only
+      - name: Call each indexed native tool through MCP stdio
+        run: |
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          cp /bin/true samples/toolbox.elf
+          tar -cf samples/toolbox.tar -C samples sample.txt
+          printf '{"demo":42}\n' > samples/toolbox.json
+          docker compose exec -T agent /opt/tools/ghidra-mcp/venv/bin/python - < "$GITHUB_WORKSPACE/tests/toolbox_smoke.py"
       - name: Check command timeout and output preview
         run: |
           export ADT_CONTAINER=agent-docker-tools

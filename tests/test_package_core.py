@@ -26,6 +26,7 @@ class CorePackageTests(unittest.TestCase):
             "compose.yml",
             "ctf-solutions/.gitkeep",
             "docker-compose.debug.yml",
+            "docker/adt_tools.py",
             "docker/entrypoint.sh",
             "docker/healthcheck.py",
             "docker/mcp_relay.py",

@@ -1,20 +1,20 @@
 # agent-docker-tools
 
-用于本地样本检查的 Docker Compose 环境。可以在终端识别文件、保存分析报告，也可以在 IDE 中连接 GhidraMCP。发布验证面向 Linux amd64。
+面向 Linux amd64 的本地样本分析工具箱。DSH 等 Agent 可通过 MCP 查询工具索引，直接调用核心镜像中的原生命令并读取输出。核心版同时提供 Ghidra 和 GhidraMCP。单文件和批量报告可在宿主机或无网络的离线容器生成。
 
 ## 从一个文本样本开始
 
-在仓库根目录执行以下命令。核心镜像包含 Ghidra、GhidraMCP 和 `file`、`gdb` 等本地分析工具。Compose 会构建镜像、启动服务并等待健康检查通过。
+在装有 Docker Engine 和 Docker Compose 的 Linux amd64 主机上，从仓库根目录执行以下命令。Compose 会构建镜像、启动服务并等待健康检查通过。约 2 GiB 内存的主机可先使用[小内存配置](#小内存主机)。
 
 ~~~sh
-mkdir -p samples
+mkdir -p samples ctf-solutions
 printf 'hello from agent-docker-tools\n' > samples/hello.txt
 docker compose up --build --wait --wait-timeout 240
 docker compose exec -T agent sh -c 'file /root/challenges/hello.txt > /root/ctf-solutions/hello-report.txt'
 cat ctf-solutions/hello-report.txt
 ~~~
 
-已有当前镜像时，可以省略 `--build`。要查看运行状态或诊断启动失败，执行 `docker compose ps` 和 `docker compose logs --tail=100 agent`。容器显示 `healthy` 时，Ghidra 的 REST 请求和 MCP 的 SSE 初始化都已通过。用 `docker compose down` 停止服务。
+已有当前镜像时，可以省略 `--build`。用 `docker compose ps` 查看状态，用 `docker compose logs --tail=100 agent` 排查启动失败。容器显示 `healthy` 时，REST 和 SSE 握手均已通过。要验证实际分析和反编译，运行 [ELF 自检](#验证分析能力)。用 `docker compose down` 停止服务。
 
 | 宿主机目录 | 容器路径 | 权限 |
 | --- | --- | --- |
@@ -52,7 +52,21 @@ cat ctf-solutions/hello.json
 
 断网的 Linux amd64 机器可以直接导入发布页提供的镜像归档，镜像已包含报告程序。校验、导入和批量报告命令见[核心版说明](docs/core-release.md#在断网机器导入离线镜像)。
 
-## 连接 IDE
+## 连接 IDE 和 DSH
+
+### 直接调用容器工具
+
+从 [DSH 注册示例](agent-work/dsh-registration.yml) 加载 `adt-toolbox`。Agent 调用 `adt_list_tools` 查用途，再用 `adt_run_tool` 指定工具 ID 和样本相对路径，直接取得原生命令输出。例如，`{"tool_id":"elf_header","sample":"demo.elf"}` 会调用容器里的 `readelf`。工具索引、返回字段及 Windows 连接 Kali 的配置见 [Agent 工作区说明](agent-work/CLAUDE.md#按用途调用容器工具)。
+
+同一索引也可以从 Docker 宿主机调用。首次使用新版核心镜像时运行 `docker compose build agent`，再用 `docker compose up -d --wait --wait-timeout 240` 应用镜像。
+
+```sh
+docker compose exec -T agent adt-tools list
+docker compose exec -T agent adt-tools run hex_header hello.txt
+docker compose exec -T agent adt-tools run ghidra_port
+```
+
+### GhidraMCP（SSE）
 
 把 [工作区 MCP 配置](agent-work/.mcp.json)加载到支持 MCP 的 IDE。GhidraMCP 连接指向 Docker 宿主机的 `http://127.0.0.1:8766/sse`。容器内的 Ghidra REST 使用 `127.0.0.1:8089`。Chrome DevTools 连接由 IDE 在宿主机通过 `npx` 启动，使用独立的无头浏览器会话。
 
@@ -64,7 +78,18 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 
 从 Trae 使用时，可以同时打开 [工作区说明](agent-work/CLAUDE.md)和独立维护的 [ctf-wiki](https://github.com/doudou0308/ctf-wiki)。
 
-支持 stdio 的客户端可以查询本地样本指纹、读取文本报告并查看 Docker 容器状态。安装方法和 DSH 注册示例见[核心版说明](docs/core-release.md#通过-stdio-调用样本报告)。
+### 样本报告 MCP（stdio）
+
+在运行 DSH 或其他 MCP 客户端的机器上，使用 Python 3.10 或更新版本创建虚拟环境并安装 `mcp==1.28.1`。将虚拟环境 Python 的绝对路径设为启动命令，将 `scripts/report_mcp.py` 的绝对路径设为第一个参数。DSH 用户可将示例条目加入 `cordis.patch.yml` 的 `insert` 列表，并替换示例中的两个路径。[DSH 注册示例](agent-work/dsh-registration.yml)
+
+| 工具 | 返回内容 |
+| --- | --- |
+| `adt_identify` | `samples/` 中指定文件的大小和 SHA-256。设置 `identify=true` 时，使用本机 `file` 添加 MIME 类型，并报告可识别的 ELF 架构。 |
+| `adt_get` | `ctf-solutions/` 中指定文本报告的前 32 KiB。超限时返回 `truncated: true`。 |
+| `adt_status` | MCP 所在机器上的 Docker 容器状态及健康摘要。本机 Docker 不可用时返回结构化错误。 |
+| `adt_capabilities` | 报告预览上限，以及本机是否安装了 Docker CLI 和 `file`。 |
+
+如果 DSH 跑在 Windows、Docker 跑在 Kali 虚拟机上，SSH 隧道用于 GhidraMCP 的 SSE 连接。stdio 服务读取 Windows 上的样本与报告，容器状态应在 Kali 上查询。目录覆盖和 JSONL 审计参数见[核心版说明](docs/core-release.md#通过-stdio-调用样本报告)。
 
 ## 按需调试和调用脚本
 
@@ -80,6 +105,8 @@ docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wai
 
 通过命令行调用 `cp_to` 或 `cp_from` 时，复制失败会向标准错误输出原因并返回非零退出码。Python 接口继续返回文本。
 
+`rexec.py` 支持在宿主机导出 `ADT_CONTAINER`、`ADT_WORK_DIR` 和 `ADT_TIMEOUT`。默认容器名为 `agent-docker-tools`，工作目录和 `cp_to` 的默认目标均为 `/root`。执行超时默认 300 秒，复制默认 30 秒。设置 `ADT_TIMEOUT` 会同时覆盖两者，Python 的 `run(..., timeout=...)` 可按次指定。
+
 ### 可选的非 root 模式
 
 在 Linux 上，先创建 `ctf-solutions/` 并让当前用户可写。使用当前非零 UID 和 GID，使新报告归当前用户所有。样本和脚本还需要允许该用户读取。
@@ -89,20 +116,20 @@ mkdir -p ctf-solutions
 export ADT_UID="$(id -u)" ADT_GID="$(id -g)"
 export COMPOSE_FILE=docker-compose.yml:compose.hardened.yml
 docker compose up --build --wait --wait-timeout 240
-docker compose exec -T agent file /root/challenges/adt-example.txt
+docker compose exec -T agent file /root/challenges/hello.txt
 ~~~
 
 启用后，`exec` 默认以指定用户执行，工作目录仍是 `/root`。只读根文件系统只允许持久写入 `/root/ctf-solutions`，临时文件和会话数据写入容器停止时清空的 `/tmp`。需要带入样本时直接放到宿主机 `samples/`。需要写入临时文件时用 `docker compose exec -T agent sh -c 'cat > /tmp/input.bin' < input.bin`，使文件归容器运行用户所有。`rexec.py cp_to` 的 `/root` 默认目标在此模式下只读。需要原有 root 写入行为或 `SYS_PTRACE` 时，取消 `COMPOSE_FILE` 并用对应配置重新创建容器。
 
-### 检查真实分析能力
+## 验证分析能力
 
-定时健康检查验证 REST 和 SSE 握手。分析自检按需启动一个无宿主机端口的临时核心容器，使用镜像已有的 binutils 生成一个 ELF，导入临时 Ghidra 项目，打开程序并执行自动分析，再核对反编译的返回值。核心镜像构建完成后运行以下命令。
+核心镜像构建完成后，可以用一次性容器执行自检。它生成一个最小 x86-64 ELF，用 Ghidra 导入、打开并分析，然后验证 `main` 的反编译结果返回 `42`。约 2 GiB 内存的主机可先执行 `docker compose stop`，为自检的 JVM 腾出内存。
 
 ~~~sh
 docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/analysis_smoke.py
 ~~~
 
-2 GiB 主机先停止现有核心容器，以免同时运行两个 JVM。发布 CI 单独执行此自检。
+发布 CI 会运行 ELF 自检，并检查隔离网络、回环端口、非 root 写报告、离线报告和命令超时回收。[发布检查](.github/workflows/release-check.yml)
 
 ## 配置下载源与代理
 
@@ -119,11 +146,20 @@ docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/an
 
 代理变量可设为空。Python 软件源为空时使用官方 PyPI。
 
-2 GiB Linux 主机可从 `ADT_GHIDRA_MEM=768m`、`ADT_MEM_LIMIT=1500m` 开始，尽量在另一台机器构建镜像。分析较大样本时可从 4 GiB 主机、`ADT_GHIDRA_MEM=2g` 与 `ADT_MEM_LIMIT=3g` 开始，给 JVM 非堆内存、MCP 进程和宿主机留余量。实际需求随样本变化。调大启动预算时，相应调大 Compose 的 `--wait-timeout`。
+调大 `ADT_READY_TIMEOUT` 时，相应调大 Compose 的 `--wait-timeout`。
 
 GitHub 直连受限时，可以使用能提供对应原始发行文件的可信内部镜像或转发服务。默认使用官方 URL，构建始终核对 Dockerfile 固定的 SHA-256。镜像配置与整镜像传输步骤见[核心版下载说明](docs/core-release.md#下载源和代理)。
 
-`rexec.py` 支持在宿主机导出 `ADT_CONTAINER`、`ADT_WORK_DIR` 和 `ADT_TIMEOUT`。默认容器名为 `agent-docker-tools`，工作目录及 `cp_to` 的默认目标为 `/root`。超时按秒计，默认执行为 300 秒、复制为 30 秒。设置 `ADT_TIMEOUT` 会同时覆盖两者，Python 的 `run(..., timeout=...)` 可以按次指定。
+### 小内存主机
+
+约 2 GiB 内存的 Linux 主机可以将以下配置加入 `.env`，从小样本开始。可在联网的 Linux amd64 机器上提前构建镜像，再导入目标主机。
+
+~~~dotenv
+ADT_GHIDRA_MEM=768m
+ADT_MEM_LIMIT=1500m
+~~~
+
+分析较大样本时，可从 4 GiB 主机、`ADT_GHIDRA_MEM=2g` 和 `ADT_MEM_LIMIT=3g` 开始调优。容器内存上限还需给 JVM 非堆内存和 MCP 进程留出空间。
 
 ## 许可证和依赖
 

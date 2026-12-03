@@ -40,6 +40,15 @@ RUN set -eu; \
     /opt/tools/ghidra-mcp/venv/bin/pip install --no-cache-dir --index-url "$PIP_INDEX_URL" 'mcp==1.28.1' "./$wheel"; \
     rm -rf "$workdir"
 
+# Keep the Ghidra download layer reusable when the native toolbox changes.
+RUN set -eu; \
+    apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+        jq libarchive-tools nmap util-linux; \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --chmod=0755 docker/adt_tools.py /usr/local/bin/adt-tools
+
 COPY LICENSE /usr/share/doc/agent-docker-tools/copyright
 COPY docker/licenses/ghidra-mcp.LICENSE /usr/share/doc/ghidra-mcp/copyright
 COPY docker/licenses/ghidra-mcp.NOTICE /usr/share/doc/ghidra-mcp/NOTICE
