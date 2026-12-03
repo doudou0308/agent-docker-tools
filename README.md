@@ -1,6 +1,10 @@
 # agent-docker-tools
 
-用于本地样本检查的 Docker Compose 环境。可以在终端识别文件、保存分析报告，也可以在 IDE 中连接 GhidraMCP。发布验证面向 Linux amd64。
+面向 Linux amd64 的本地样本分析环境。核心镜像把 Ghidra 和常用 Linux 工具装在 Docker 中，终端和 Agent 都能在同一环境里分析样本。
+
+**用 Agent 调用原生工具**请从 `maintenance/core-runtime` 分支构建。这个分支提供 10 个 MCP 工具入口。比如问“这个 ELF 是什么架构”，Agent 可以通过 `adt_run_tool` 调用 `readelf` 并读取结果；查看归档目录或 JSON 顶层字段时，可分别调用 `bsdtar` 或 `jq`。[工具清单与快速开始](https://github.com/doudou0308/agent-docker-tools/blob/maintenance/core-runtime/README.md) · [DSH 接入说明](https://github.com/doudou0308/agent-docker-tools/blob/maintenance/core-runtime/agent-work/CLAUDE.md)
+
+下文的命令适用于 `master` 分支，涵盖终端样本检查、报告生成和 IDE 连接 GhidraMCP。
 
 ## 从一个文本样本开始
 
