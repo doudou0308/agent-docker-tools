@@ -1,6 +1,14 @@
 # agent-docker-tools
 
-面向 Linux amd64 的本地样本分析工具箱。DSH 等 Agent 可通过 MCP 查询工具索引，直接调用核心镜像中的原生命令并读取输出。核心版同时提供 Ghidra 和 GhidraMCP。单文件和批量报告可在宿主机或无网络的离线容器生成。
+让 Agent 直接调用 Linux 工具分析本地样本。核心镜像面向 Linux amd64，通过 MCP 提供 10 个按用途编排的入口。例如，问“这个 ELF 是什么架构”，Agent 可以调用 `elf_header`，直接读取 GNU `readelf` 返回的架构和字节序。需要看函数伪代码时，可连接同一环境里的 GhidraMCP。
+
+| 想知道什么 | 工具 ID | 容器里的命令 |
+| --- | --- | --- |
+| 文件格式、SHA-256 | `file_type`、`sha256` | `file`、`sha256sum` |
+| 前 256 字节、可打印字符串及偏移 | `hex_header`、`strings` | `xxd`、`strings` |
+| ELF 架构、节布局、构建标识 | `elf_header`、`elf_sections`、`elf_notes` | `readelf` |
+| 归档成员、JSON 顶层结构 | `archive_list`、`json_shape` | `bsdtar`、`jq` |
+| 容器自身的 GhidraMCP 端口是否在监听 | `ghidra_port` | `nmap` 检查 `127.0.0.1:8766` |
 
 ## 从一个文本样本开始
 
@@ -10,9 +18,10 @@
 mkdir -p samples ctf-solutions
 printf 'hello from agent-docker-tools\n' > samples/hello.txt
 docker compose up --build --wait --wait-timeout 240
-docker compose exec -T agent sh -c 'file /root/challenges/hello.txt > /root/ctf-solutions/hello-report.txt'
-cat ctf-solutions/hello-report.txt
+docker compose exec -T agent adt-tools run file_type hello.txt
 ~~~
+
+返回的 JSON 中，`output` 包含 `ASCII text`，`exit_code` 为 `0`。要查看镜像当前可用的入口，运行 `docker compose exec -T agent adt-tools list`。
 
 已有当前镜像时，可以省略 `--build`。用 `docker compose ps` 查看状态，用 `docker compose logs --tail=100 agent` 排查启动失败。容器显示 `healthy` 时，REST 和 SSE 握手均已通过。要验证实际分析和反编译，运行 [ELF 自检](#验证分析能力)。用 `docker compose down` 停止服务。
 
@@ -58,13 +67,7 @@ cat ctf-solutions/hello.json
 
 从 [DSH 注册示例](agent-work/dsh-registration.yml) 加载 `adt-toolbox`。Agent 调用 `adt_list_tools` 查用途，再用 `adt_run_tool` 指定工具 ID 和样本相对路径，直接取得原生命令输出。例如，`{"tool_id":"elf_header","sample":"demo.elf"}` 会调用容器里的 `readelf`。工具索引、返回字段及 Windows 连接 Kali 的配置见 [Agent 工作区说明](agent-work/CLAUDE.md#按用途调用容器工具)。
 
-同一索引也可以从 Docker 宿主机调用。首次使用新版核心镜像时运行 `docker compose build agent`，再用 `docker compose up -d --wait --wait-timeout 240` 应用镜像。
-
-```sh
-docker compose exec -T agent adt-tools list
-docker compose exec -T agent adt-tools run hex_header hello.txt
-docker compose exec -T agent adt-tools run ghidra_port
-```
+`adt_run_tool` 的结构化结果包含合并后的标准输出和错误输出（`output`）、退出码（`exit_code`）、超时（`timed_out`）和截断状态（`truncated`）。单次调用限时 15 秒，输出预览最多 32 KiB。样本路径以 Docker 宿主机的 `samples/` 为起点。
 
 ### GhidraMCP（SSE）
 
@@ -129,7 +132,7 @@ docker compose exec -T agent file /root/challenges/hello.txt
 docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/analysis_smoke.py
 ~~~
 
-发布 CI 会运行 ELF 自检，并检查隔离网络、回环端口、非 root 写报告、离线报告和命令超时回收。[发布检查](.github/workflows/release-check.yml)
+发布 CI 会通过 MCP stdio 逐项调用 10 个工具入口，校验实际输出，再运行 ELF 反编译自检。检查范围还包括隔离网络、回环端口、非 root 写报告、离线报告和命令超时回收。[发布检查](.github/workflows/release-check.yml)
 
 ## 配置下载源与代理
 
