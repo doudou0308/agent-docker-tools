@@ -196,6 +196,7 @@ jobs:
             file --brief --mime-type /root/challenges/sample.txt > /root/ctf-solutions/hardened/sample-report.txt
           '
           grep -Fx 'text/plain' ctf-solutions/hardened/sample-report.txt
+          docker compose exec -T agent /opt/tools/ghidra-mcp/venv/bin/python - < "$GITHUB_WORKSPACE/tests/toolbox_smoke.py"
       - if: always()
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core" || exit 0
