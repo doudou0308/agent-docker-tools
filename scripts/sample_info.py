@@ -78,7 +78,7 @@ def identify_mime(stream):
         result = subprocess.run(
             ["file", "-E", "-b", "--mime-type", "-P", f"bytes={PROBE_SIZE}", "-"],
             stdin=stream, capture_output=True,
-            check=True, timeout=10,
+            check=True, timeout=10, env={**os.environ, "LC_ALL": "C"},
         )
     except FileNotFoundError as error:
         raise OSError("file identification requires the 'file' command") from error
