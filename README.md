@@ -48,6 +48,8 @@ MIME 识别需要系统提供 `file` 命令，脚本只读取样本字节。只�
 python3 scripts/sample_info.py --batch --identify --output ctf-solutions/samples.jsonl samples
 ~~~
 
+加上 `--unique` 可按 SHA-256 合并重复文件。每组以排序后的第一个文件为代表，其他文件名列在 `duplicates` 中。读取失败的文件仍保留各自的错误记录。离线容器同样接受 `--batch --unique`。
+
 ## 离线检查
 
 离线镜像只安装 Python 和 `file`，首次构建时需要访问基础镜像与 Debian 包源。运行时容器使用独立的无网络模式，样本和脚本目录只读，报告写到 `ctf-solutions/`。下例在 Linux 上以宿主机用户身份写报告，容器在命令结束后由 Compose 清理。

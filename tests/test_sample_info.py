@@ -6,15 +6,29 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from scripts.package_core import package
-from scripts.sample_info import fingerprint
+from scripts.sample_info import fingerprint, inspect_sample
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sample_info.py"
 
 
 class SampleInfoTests(unittest.TestCase):
+    def test_rejects_sample_changed_between_digest_and_identification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sample"
+            path.write_bytes(b"before")
+
+            def identify(_stream):
+                path.write_bytes(b"after")
+                return "text/plain"
+
+            with patch("scripts.sample_info.identify_mime", side_effect=identify):
+                with self.assertRaisesRegex(OSError, "sample changed"):
+                    inspect_sample(path, identify=True)
+
     def test_refuses_non_regular_files(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(OSError, "regular file"):
