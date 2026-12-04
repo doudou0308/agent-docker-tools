@@ -13,7 +13,12 @@ import shutil
 import signal
 import stat
 import sys
-from typing import Literal, TypedDict
+from typing import Literal
+
+try:
+    from typing_extensions import TypedDict
+except ImportError:
+    from typing import TypedDict
 
 
 SAMPLES = Path("/root/challenges")
