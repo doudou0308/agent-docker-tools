@@ -71,6 +71,8 @@ cat ctf-solutions/hello.json
 
 ### GhidraMCP（SSE）
 
+工具箱里的 `ghidra_port` 检查容器内 TCP 8766 是否在监听。要确认 MCP 可以完成握手，查看 `docker compose ps` 的健康状态。要检查反编译能力，执行本文的 [ELF 自检](#验证分析能力)。
+
 把 [工作区 MCP 配置](agent-work/.mcp.json)加载到支持 MCP 的 IDE。GhidraMCP 连接指向 Docker 宿主机的 `http://127.0.0.1:8766/sse`。容器内的 Ghidra REST 使用 `127.0.0.1:8089`。Chrome DevTools 连接由 IDE 在宿主机通过 `npx` 启动，使用独立的无头浏览器会话。
 
 如果 Docker 在另一台机器或虚拟机上运行，在 IDE 所在机器打开 SSH 本地转发，并在使用 MCP 时保持该会话。
