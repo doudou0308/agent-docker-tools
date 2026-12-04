@@ -52,6 +52,7 @@ def fingerprint(path):
 def inspect_sample(path, *, identify=False):
     digest = hashlib.sha256()
     with open_sample(path) as stream:
+        initial = os.fstat(stream.fileno())
         prefix = stream.read(PROBE_SIZE)
         digest.update(prefix)
         size = len(prefix)
@@ -64,6 +65,11 @@ def inspect_sample(path, *, identify=False):
         if identify:
             stream.seek(0)
             mime_type = identify_mime(stream)
+        final = os.fstat(stream.fileno())
+        if (initial.st_size, initial.st_mtime_ns, initial.st_ctime_ns) != (
+            final.st_size, final.st_mtime_ns, final.st_ctime_ns,
+        ):
+            raise OSError(f"sample changed during inspection: {path.name}")
     report = {"name": path.name, "size_bytes": size, "sha256": digest.hexdigest()}
     if identify:
         report["mime_type"] = mime_type
