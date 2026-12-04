@@ -72,7 +72,7 @@ def adt_list_tools() -> list[ToolEntry]:
     return [
         {"id": name, "purpose": tool.purpose, "binary": tool.argv[0],
          "input": "sample" if tool.needs_sample else "none",
-         "available": shutil.which(tool.argv[0]) is not None}
+         "available": shutil.which("prlimit") is not None and shutil.which(tool.argv[0]) is not None}
         for name, tool in TOOLS.items()
     ]
 
@@ -138,6 +138,9 @@ async def adt_run_tool(tool_id: str, sample: str | None = None) -> ToolResult:
         raise ValueError("unknown tool_id; call adt_list_tools")
     if tool.needs_sample != (sample is not None):
         raise ValueError("this tool requires a sample" if tool.needs_sample else "omit sample for this tool")
+    for executable in ("prlimit", tool.argv[0]):
+        if shutil.which(executable) is None:
+            raise ValueError(f"required command is unavailable: {executable}")
     with ExitStack() as stack:
         stdin = asyncio.subprocess.DEVNULL
         if tool.needs_sample:
