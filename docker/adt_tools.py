@@ -29,7 +29,7 @@ class Tool:
 # Sample tools inherit an already opened regular file as stdin. readelf needs
 # a seekable filename, which Linux exposes as /proc/self/fd/0.
 TOOLS = {
-    "file_type": Tool("识别文件格式和编码", ("file", "-b", "-")),
+    "file_type": Tool("识别文件格式和编码", ("file", "-E", "-b", "-")),
     "sha256": Tool("计算 SHA-256 指纹", ("sha256sum",)),
     "hex_header": Tool("查看前 256 字节的十六进制和 ASCII", ("xxd", "-l", "256")),
     "strings": Tool("查看至少 8 字节的可打印字符串及十六进制偏移", ("strings", "-a", "-t", "x", "-n", "8")),
