@@ -149,7 +149,7 @@ def write_report(output, lines):
 
 
 def report_directory(directory, output, *, identify):
-    if output is not None and output.parent.resolve() == directory.resolve():
+    if output is not None and output.parent.resolve().is_relative_to(directory.resolve()):
         raise OSError(f"batch output must be outside the input directory: {output}")
     samples = sorted(directory.iterdir(), key=lambda path: path.name)
     failed = False

@@ -44,6 +44,17 @@ class SampleReportTests(unittest.TestCase):
             self.assertIn(b"outside the input directory", result.stderr)
             self.assertEqual(sample.read_bytes(), b"abc")
 
+    def test_batch_rejects_output_under_a_sample_subdirectory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            nested = root / "nested"
+            nested.mkdir()
+            output = nested / "report.jsonl"
+            result = subprocess.run([sys.executable, SCRIPT, "--batch", root, "--output", output],
+                                    capture_output=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertFalse(output.exists())
+
     @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO fixture requires POSIX")
     def test_batch_preserves_partial_report_and_returns_failure(self):
         with tempfile.TemporaryDirectory() as directory:
