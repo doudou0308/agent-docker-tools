@@ -43,6 +43,8 @@ def resolve_file(root, name):
     relative = Path(name)
     if not relative.parts or relative.anchor or ".." in relative.parts:
         raise ValueError("path must be relative to its configured directory")
+    if os.name == "nt" and any(":" in part for part in relative.parts):
+        raise ValueError("path must name an ordinary file")
     try:
         path = (root / relative).resolve(strict=True)
     except (OSError, RuntimeError) as error:
