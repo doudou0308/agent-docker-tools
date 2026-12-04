@@ -148,7 +148,7 @@ def write_report(output, lines):
         temporary.unlink(missing_ok=True)
 
 
-def report_directory(directory, output, *, identify):
+def report_directory(directory, output, *, identify, unique=False):
     if output is not None:
         output_dir = output.parent.resolve()
         sample_dir = directory.resolve()
@@ -157,7 +157,7 @@ def report_directory(directory, output, *, identify):
     samples = sorted(directory.iterdir(), key=lambda path: path.name)
     failed = False
 
-    def lines():
+    def records():
         nonlocal failed
         for sample in samples:
             try:
@@ -168,9 +168,24 @@ def report_directory(directory, output, *, identify):
             except OSError as error:
                 failed = True
                 report = {"name": sample.name, "error": error.strerror or str(error)}
-            yield json.dumps(report)
+            yield report
 
-    write_report(output, lines())
+    reports = records()
+    if unique:
+        by_digest = {}
+        inventory = []
+        for report in reports:
+            digest = report.get("sha256")
+            if digest is None:
+                inventory.append(report)
+            elif digest in by_digest:
+                by_digest[digest]["duplicates"].append(report["name"])
+            else:
+                report["duplicates"] = []
+                by_digest[digest] = report
+                inventory.append(report)
+        reports = inventory
+    write_report(output, (json.dumps(report) for report in reports))
     return int(failed)
 
 
@@ -179,6 +194,7 @@ if __name__ == "__main__":
     parser.add_argument("sample", type=Path)
     parser.add_argument("--batch", action="store_true",
                         help="inspect a directory's immediate files and write one JSON record per line")
+    parser.add_argument("--unique", action="store_true", help="group batch files by SHA-256")
     parser.add_argument("--identify", action="store_true", help="include a MIME type (requires file)")
     parser.add_argument("--format", choices=("json", "markdown"), default="json",
                         help="report format (Markdown includes identification)")
@@ -186,9 +202,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.batch and args.format == "markdown":
         parser.error("--batch writes JSON Lines and cannot be used with Markdown")
+    if args.unique and not args.batch:
+        parser.error("--unique requires --batch")
     try:
         if args.batch:
-            status = report_directory(args.sample, args.output, identify=args.identify)
+            status = report_directory(args.sample, args.output, identify=args.identify, unique=args.unique)
         else:
             report = inspect_sample(args.sample, identify=args.identify or args.format == "markdown")
             contents = format_markdown(report) if args.format == "markdown" else json.dumps(report)

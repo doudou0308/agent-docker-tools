@@ -14,6 +14,16 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sample_info.py"
 
 
 class SampleReportTests(unittest.TestCase):
+    def test_batch_unique_groups_by_content_and_keeps_filename_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            samples = Path(directory)
+            for name, content in (("z-copy", b"alpha"), ("a-first", b"alpha"), ("b-other", b"bravo")):
+                (samples / name).write_bytes(content)
+            result = subprocess.check_output([sys.executable, SCRIPT, "--batch", "--unique", samples])
+            first, second = [json.loads(line) for line in result.splitlines()]
+            self.assertEqual((first["name"], first["duplicates"]), ("a-first", ["z-copy"]))
+            self.assertEqual((second["name"], second["duplicates"]), ("b-other", []))
+
     def test_partial_write_preserves_existing_report_and_removes_temporary_file(self):
         def failing_lines():
             yield "first line"
