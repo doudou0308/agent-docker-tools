@@ -11,21 +11,30 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE_ROOT = "agent-docker-tools-core"
 FILES = {
+    ".claude/CLAUDE.md": ".claude/CLAUDE.md",
     ".dockerignore": ".dockerignore",
     "Dockerfile": "Dockerfile",
     "Dockerfile.offline": "Dockerfile.offline",
     "LICENSE": "LICENSE",
     "README.md": "docs/core-release.md",
     "agent-work/.mcp.json": "agent-work/.mcp.json",
+    "agent-work/CLAUDE.md": "agent-work/CLAUDE.md",
+    "agent-work/dsh-registration.yml": "agent-work/dsh-registration.yml",
+    "compose.hardened.yml": "compose.hardened.yml",
     "compose.offline.yml": "compose.offline.yml",
     "compose.yml": "docker-compose.yml",
     "docker-compose.debug.yml": "docker-compose.debug.yml",
+    "docker-compose.yml": "docker-compose.yml",
+    "docker/adt_tools.py": "docker/adt_tools.py",
     "docker/entrypoint.sh": "docker/entrypoint.sh",
     "docker/healthcheck.py": "docker/healthcheck.py",
+    "docker/mcp_relay.py": "docker/mcp_relay.py",
     "docker/licenses/ghidra-mcp.LICENSE": "docker/licenses/ghidra-mcp.LICENSE",
     "docker/licenses/ghidra-mcp.NOTICE": "docker/licenses/ghidra-mcp.NOTICE",
     "docker/stop-children.sh": "docker/stop-children.sh",
+    "scripts/analysis_smoke.py": "scripts/analysis_smoke.py",
     "scripts/rexec.py": "scripts/rexec.py",
+    "scripts/report_mcp.py": "scripts/report_mcp.py",
     "scripts/sample_info.py": "scripts/sample_info.py",
 }
 
@@ -46,7 +55,8 @@ def package(output: Path) -> str:
             for name, content in sorted(contents.items()):
                 entry = ZipInfo(f"{ARCHIVE_ROOT}/{name}")
                 entry.create_system = 3
-                entry.external_attr = 0o100644 << 16
+                mode = 0o755 if content.startswith(b"#!") else 0o644
+                entry.external_attr = (0o100000 | mode) << 16
                 archive.writestr(entry, content, compress_type=ZIP_DEFLATED, compresslevel=9)
         checksum = hashlib.sha256(temporary.read_bytes()).hexdigest()
         os.replace(temporary, output)

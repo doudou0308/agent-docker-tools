@@ -8,7 +8,7 @@
       "command": "npx",
       "args": [
         "--yes",
-        "chrome-devtools-mcp@latest",
+        "chrome-devtools-mcp@1.14.0",
         "--headless=true",
         "--isolated=true"
       ]

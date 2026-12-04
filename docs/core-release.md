@@ -8,7 +8,7 @@
 
 ~~~sh
 printf 'agent-docker-tools example\n' > samples/adt-example.txt
-docker compose up --build --wait --wait-timeout 180
+docker compose up --build --wait --wait-timeout 240
 docker compose exec -T agent sh -c 'file /root/challenges/adt-example.txt > /root/ctf-solutions/adt-example.txt'
 cat ctf-solutions/adt-example.txt
 ~~~
@@ -22,6 +22,9 @@ cat ctf-solutions/adt-example.txt
 使用 `docker compose ps` 查看健康状态，通过 `docker compose logs agent` 查看日志。使用 `docker compose down` 停止服务。
 
 在宿主机可用 `python3 scripts/rexec.py sh 'file /root/challenges/adt-example.txt'` 调用容器中的命令。
+命令超时时由容器内回收同一进程组，主动另建会话的进程除外。每个输出流预览最多 32 KiB，超出会打印宿主机完整日志路径。
+
+仓库和 ZIP 的显式配置名都是 `docker-compose.yml`。新版 ZIP 同时保留内容一致的 `compose.yml`。Compose 可能提示找到两份配置，可以用 `-f docker-compose.yml` 明确选择。旧版 ZIP 若只有 `compose.yml`，继续使用旧路径或直接运行 `docker compose`。
 
 ## 文件报告和离线检查
 
@@ -71,7 +74,9 @@ docker run --rm --pull=never --network none --read-only \
 
 ## IDE 和调试
 
-将 [MCP 配置](agent-work/.mcp.json)载入 IDE。GhidraMCP 的 SSE 地址为 `http://127.0.0.1:8766/sse`，只在 Docker 宿主机回环地址发布。若 IDE 与 Docker 不在同一台机器，可在 IDE 所在机器建立 SSH 转发。
+核心镜像内置 `adt-tools`。用 `docker compose exec -T agent adt-tools list` 查看可调用的原生工具，用 `docker compose exec -T agent adt-tools run file_type adt-example.txt` 获取实际输出。DSH 可使用 `adt-toolbox` 的 stdio 注册条目，按同一份索引调用。示例同时覆盖本机 Docker 和通过 SSH 连接 Kali。[Agent 工具索引](agent-work/CLAUDE.md#按用途调用容器工具)
+
+将 [MCP 配置](agent-work/.mcp.json)载入 IDE。ZIP 包含 [IDE 工作区说明](agent-work/CLAUDE.md)与其链接的[项目操作说明](.claude/CLAUDE.md)。GhidraMCP 的 SSE 地址为 `http://127.0.0.1:8766/sse`，只在 Docker 宿主机回环地址发布。若 IDE 与 Docker 不在同一台机器，可在 IDE 所在机器建立 SSH 转发。
 
 ~~~sh
 ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
@@ -80,12 +85,61 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 本地进程需要调试时，使用覆盖文件增加 `SYS_PTRACE`。
 
 ~~~sh
-docker compose -f compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 180
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240
 ~~~
+
+### 以非 root 用户运行
+
+Linux 上用非零 UID 和有权读样本及脚本、写报告的 GID 启动。已有报告目录可以保留原权限，只需确保选定用户能写入。
+
+~~~sh
+mkdir -p ctf-solutions
+export ADT_UID="$(id -u)" ADT_GID="$(id -g)"
+export COMPOSE_FILE=docker-compose.yml:compose.hardened.yml
+docker compose up --build --wait --wait-timeout 240
+~~~
+
+此配置保留三个挂载路径和 `exec` 的 `/root` 工作目录。根文件系统为只读，`/tmp` 是临时工作区，`/root/ctf-solutions` 是唯一可持久写入的挂载目录。从宿主机 `samples/` 目录传入只读样本。要传入临时文件，可用 `docker compose exec -T agent sh -c 'cat > /tmp/input.bin' < input.bin`。`rexec.py cp_to` 的 `/root` 默认目标在此模式下只读。恢复原行为时取消 `COMPOSE_FILE` 并重新创建服务。调试覆盖文件单独使用。
+
+### 验证分析能力
+
+先构建核心镜像，再运行一次性自检。脚本创建临时项目、分析自生成的 x86-64 ELF，并断言反编译结果为返回 42。可在定时握手检查用于监控的同时，把此命令用于发布后或部署后的验收。2 GiB 主机先停止现有核心容器。
+
+~~~sh
+docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/analysis_smoke.py
+~~~
+
+### 通过 stdio 调用样本报告
+
+在运行客户端的机器上，用 Python 3.10 或更新版本创建虚拟环境并安装 `mcp==1.28.1`。把虚拟环境 Python 的绝对路径设为启动命令，第一个参数使用 `scripts/report_mcp.py` 的绝对路径。从仓库或解压目录启动时也可继续使用 `-m scripts.report_mcp`。
+
+- `adt_identify` 接受 `samples/` 内的相对路径，返回字节数和 SHA-256。设置 `identify=true` 时，使用宿主机的 `file` 添加 MIME 类型和可识别的 ELF 架构。
+- `adt_get` 读取 `ctf-solutions/` 内的 JSON、JSONL、Markdown 或文本报告。预览最多 32 KiB，超出时返回 `truncated: true`。
+- `adt_status` 查询本机 Docker 中指定容器的运行状态和健康摘要。Docker 不可用时返回结构化错误。
+- `adt_capabilities` 返回预览限制以及本机是否有 Docker CLI 和 `file`。
+
+用 `--samples-dir`、`--reports-dir` 和 `--container` 覆盖默认值。样本和报告目录应由宿主机操作员控制。用 `--audit-log` 指定这两个目录之外的可写 JSONL 路径，可记录工具名、UTC 时间、耗时和成败。样本名和报告内容属于工具结果。
+
+DSH 用户可在 `cordis.patch.yml` 的 `insert` 列表中加入示例条目，并替换 Python 和脚本路径。Windows 上的 DSH 使用 Windows 文件路径。若 Docker 在独立 Kali 虚拟机上，Windows 客户端能读取本机目录，容器状态查询需要在拥有 Docker CLI 的那一侧运行。已有 Ghidra SSE 地址仍应在支持 SSE 的 IDE 中配置。[DSH 注册示例](agent-work/dsh-registration.yml)
 
 ## 下载源和代理
 
-可在解压目录的 `.env` 中指定 `ADT_BUILD_HTTP_PROXY`、`ADT_BUILD_HTTPS_PROXY` 和 `ADT_PIP_INDEX_URL`。容器运行时使用 `ADT_HTTP_PROXY` 和 `ADT_HTTPS_PROXY`。置空代理变量可以显式禁用相应代理。
+可在解压目录的 `.env` 中指定 `ADT_BUILD_HTTP_PROXY`、`ADT_BUILD_HTTPS_PROXY` 和 `ADT_PIP_INDEX_URL`。置空代理变量可以显式禁用构建代理。
+
+核心容器只连接内部网络，并保留 `DAC_OVERRIDE` 来写入宿主机用户拥有的报告目录。宿主机通过 `mcp-relay` 在回环地址访问 GhidraMCP。核心容器的内存、CPU 和进程数上限分别为 8 GiB、4 和 512。可通过 `ADT_MEM_LIMIT`、`ADT_CPUS`、`ADT_PIDS_LIMIT` 调整。Ghidra REST 与 MCP SSE 共用 180 秒启动预算。用 `ADT_READY_TIMEOUT` 调整预算时，同时更新 Compose 的 `--wait-timeout`。
+
+小内存 Linux 主机可从 `ADT_GHIDRA_MEM=768m`、`ADT_MEM_LIMIT=1500m` 开始。建议在 2 GiB 主机上先分析小样本，并在其他机器构建镜像。对于较大样本，可从 4 GiB 主机、2 GiB Java 堆和 3 GiB 容器上限开始调优。
+
+GitHub 无法直连时，可将固定版本的原始资产放到可信内网镜像，或使用能返回原始文件的可信 GitHub 下载转发服务。在解压目录的 `.env` 填写实际可访问的 URL。下面的域名是占位符。
+
+~~~dotenv
+ADT_GHIDRA_DOWNLOAD_URL=https://mirror.example/ghidra/ghidra_12.1.4_PUBLIC_20260921.zip
+ADT_GHIDRA_MCP_DOWNLOAD_BASE=https://mirror.example/ghidra-mcp/v7.0.0
+~~~
+
+第二个 URL 是目录，须提供 `GhidraMCP-7.0.0.zip` 和 `ghidra_mcp_bridge-7.0.0-py3-none-any.whl`。构建会检查三个文件的固定 SHA-256。删除配置值即可恢复官方地址。基础镜像、Debian 软件包和 Python 依赖仍须能从各自的下载源获取。
+
+如果构建机连这些源也不可达，可在能联网的 Linux amd64 机器用同一份源码执行 `docker compose build agent`，再用 `docker image save -o agent-docker-tools-core-linux-amd64.tar agent-docker-tools:local` 导出。将归档和在构建机生成的 SHA-256 校验值一并复制到目标机器，校验后执行 `docker image load -i agent-docker-tools-core-linux-amd64.tar`，再运行 `docker compose up --no-build --wait --wait-timeout 240`。
 
 ## 许可证和依赖来源
 

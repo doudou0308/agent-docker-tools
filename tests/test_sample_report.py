@@ -7,13 +7,27 @@ import sys
 import tempfile
 import unittest
 
-from scripts.sample_info import format_markdown
+from scripts.sample_info import format_markdown, write_report
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sample_info.py"
 
 
 class SampleReportTests(unittest.TestCase):
+    def test_partial_write_preserves_existing_report_and_removes_temporary_file(self):
+        def failing_lines():
+            yield "first line"
+            raise OSError("sample disappeared")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "report.jsonl"
+            output.write_bytes(b"previous report\n")
+            with self.assertRaisesRegex(OSError, "sample disappeared"):
+                write_report(output, failing_lines())
+            self.assertEqual(output.read_bytes(), b"previous report\n")
+            self.assertEqual(list(root.iterdir()), [output])
+
     def test_batch_orders_files_and_skips_nested_directories(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -43,6 +57,17 @@ class SampleReportTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn(b"outside the input directory", result.stderr)
             self.assertEqual(sample.read_bytes(), b"abc")
+
+    def test_batch_rejects_output_under_a_sample_subdirectory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            nested = root / "nested"
+            nested.mkdir()
+            output = nested / "report.jsonl"
+            result = subprocess.run([sys.executable, SCRIPT, "--batch", root, "--output", output],
+                                    capture_output=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertFalse(output.exists())
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO fixture requires POSIX")
     def test_batch_preserves_partial_report_and_returns_failure(self):
@@ -84,6 +109,7 @@ class SampleReportTests(unittest.TestCase):
             "mime_type": "text/plain",
         })
         self.assertIn("a&#124;&#60;script&#62;&#92;n", contents)
+        self.assertIn("| MIME type | text/plain |", contents)
         self.assertIn("| ELF architecture | Unknown |", contents)
         self.assertEqual(len(contents.splitlines()), 9)
 

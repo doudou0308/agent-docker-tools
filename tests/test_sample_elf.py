@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from scripts.sample_info import elf_architecture
+from scripts.sample_info import ELF_ARCHITECTURES, elf_architecture
 
 
 class ElfArchitectureTests(unittest.TestCase):
@@ -17,6 +17,17 @@ class ElfArchitectureTests(unittest.TestCase):
                 self.assertEqual(elf_architecture(ident + header), architecture)
                 self.assertIsNone(elf_architecture(ident + header[:-1]))
                 self.assertIsNone(elf_architecture(ident + bytes(len(header))))
+
+    def test_all_supported_machines(self):
+        machines = {3: "x86", 8: "mips", 20: "powerpc", 21: "powerpc64",
+                    22: "s390", 40: "arm", 62: "x86_64", 183: "aarch64",
+                    243: "riscv", 258: "loongarch"}
+        self.assertEqual(set(machines), set(ELF_ARCHITECTURES))
+        for machine, architecture in [*machines.items(), (0xffff, None)]:
+            with self.subTest(machine=machine):
+                ident = b"\x7fELF" + bytes([2, 1, 1]) + bytes(9)
+                header = struct.pack("<HHIQQQIHHHHHH", 2, machine, 1, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0)
+                self.assertEqual(elf_architecture(ident + header), architecture)
 
     def test_invalid_identification(self):
         for data in (b"", b"plain text", b"\x7fELF", b"\x7fELF\x02\x00\x01" + bytes(57)):
