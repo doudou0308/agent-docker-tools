@@ -12,6 +12,7 @@ import time
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from functools import wraps
+from heapq import nsmallest
 from pathlib import Path
 from threading import Lock
 
@@ -25,6 +26,7 @@ else:
 
 
 REPORT_LIMIT = 32768
+REPORT_LIST_LIMIT = 100
 REPORT_SUFFIXES = {".json", ".jsonl", ".md", ".txt"}
 ROOT = Path(__file__).resolve().parents[1]
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
@@ -116,6 +118,25 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
             return inspect_sample(path, identify=identify)
         except OSError as error:
             raise ValueError(error.strerror or str(error).replace(str(path), sample)) from error
+
+    @server.tool(annotations=READ_ONLY)
+    @record
+    def adt_list_reports(after: str = "") -> dict[str, list[str] | bool]:
+        """List visible text report names at the report root, sorted by name.
+
+        For the next page, set after to the last name from the previous page.
+        """
+        try:
+            with os.scandir(reports) as entries:
+                names = nsmallest(REPORT_LIST_LIMIT + 1, (
+                    entry.name for entry in entries
+                    if entry.name > after and not entry.name.startswith(".")
+                    and Path(entry.name).suffix.lower() in REPORT_SUFFIXES
+                    and entry.is_file(follow_symlinks=False)
+                ))
+        except OSError as error:
+            raise ValueError("reports directory could not be listed") from error
+        return {"reports": names[:REPORT_LIST_LIMIT], "truncated": len(names) > REPORT_LIST_LIMIT}
 
     @server.tool(annotations=READ_ONLY)
     @record

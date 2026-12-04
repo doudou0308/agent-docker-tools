@@ -32,6 +32,9 @@ class ReportMcpTests(unittest.TestCase):
             report_name = "报告.md"
             (reports / report_name).write_bytes(b"x" * 40000)
             (reports / "boundary.txt").write_bytes(b"x" * 32767 + "样本".encode())
+            for index in range(100):
+                (reports / f"a-{index:03d}.txt").touch()
+            (reports / "skip.elf").touch()
             (reports / ".private.jsonl").write_bytes(b"private")
             name = "样本.txt"
             (samples / name).write_bytes(b"report fixture")
@@ -55,9 +58,16 @@ class ReportMcpTests(unittest.TestCase):
                     tools = (await client.list_tools()).tools
                     self.assertCountEqual(
                         [tool.name for tool in tools],
-                        ["adt_identify", "adt_get", "adt_status", "adt_capabilities"],
+                        ["adt_identify", "adt_list_reports", "adt_get", "adt_status", "adt_capabilities"],
                     )
                     self.assertTrue(all(tool.annotations.readOnlyHint for tool in tools))
+                    page = (await client.call_tool("adt_list_reports", {})).structuredContent
+                    self.assertEqual(len(page["reports"]), 100)
+                    self.assertTrue(page["truncated"])
+                    tail = await client.call_tool("adt_list_reports", {"after": page["reports"][-1]})
+                    self.assertEqual(tail.structuredContent, {
+                        "reports": ["boundary.txt", report_name], "truncated": False,
+                    })
                     result = await client.call_tool("adt_identify", {"sample": name})
                     self.assertFalse(result.isError)
                     self.assertEqual(result.structuredContent, {
