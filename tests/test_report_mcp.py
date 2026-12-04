@@ -41,6 +41,7 @@ class ReportMcpTests(unittest.TestCase):
                 (samples / "external link").symlink_to(external)
                 (reports / "external.md").symlink_to(external)
                 (reports / "hidden.md").symlink_to(reports / ".private.jsonl")
+                os.mkfifo(reports / "pipe.txt")
             params = StdioServerParameters(
                 command=sys.executable,
                 args=[str(ROOT / "scripts" / "report_mcp.py"), "--samples-dir", str(samples),
@@ -80,7 +81,7 @@ class ReportMcpTests(unittest.TestCase):
                     self.assertEqual(boundary.structuredContent["text"], "x" * 32767)
                     self.assertTrue(boundary.structuredContent["truncated"])
                     if os.name != "nt":
-                        denied_reports.extend(["external.md", "hidden.md"])
+                        denied_reports.extend(["external.md", "hidden.md", "pipe.txt"])
                     for report in denied_reports:
                         result = await client.call_tool("adt_get", {"report": report})
                         self.assertTrue(result.isError)
