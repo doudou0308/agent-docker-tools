@@ -1,12 +1,13 @@
 # agent-docker-tools
 
-让 Agent 直接调用 Linux 工具分析本地样本。核心镜像面向 Linux amd64，通过 MCP 提供 10 个按用途编排的入口。例如，问“这个 ELF 是什么架构”，Agent 可以调用 `elf_header`，直接读取 GNU `readelf` 返回的架构和字节序。需要看函数伪代码时，可连接同一环境里的 GhidraMCP。
+让 Agent 直接调用 Linux 工具分析本地样本。核心镜像面向 Linux amd64，通过 MCP 提供 12 个按用途编排的入口。例如，问“这个 ELF 是什么架构”，Agent 可以调用 `elf_header`，直接读取 GNU `readelf` 返回的架构和字节序。需要看函数伪代码时，可连接同一环境里的 GhidraMCP。
 
 | 想知道什么 | 工具 ID | 容器里的命令 |
 | --- | --- | --- |
 | 文件格式、SHA-256 | `file_type`、`sha256` | `file`、`sha256sum` |
 | 前 256 字节、可打印字符串及偏移 | `hex_header`、`strings` | `xxd`、`strings` |
 | ELF 架构、节布局、构建标识 | `elf_header`、`elf_sections`、`elf_notes` | `readelf` |
+| ELF 装载段、声明的共享库 | `elf_segments`、`elf_dynamic` | `readelf` |
 | 归档成员、JSON 顶层结构 | `archive_list`、`json_shape` | `bsdtar`、`jq` |
 | 容器自身的 GhidraMCP 端口是否在监听 | `ghidra_port` | `nmap` 检查 `127.0.0.1:8766` |
 
@@ -137,7 +138,7 @@ docker compose exec -T agent file /root/challenges/hello.txt
 docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/analysis_smoke.py
 ~~~
 
-发布 CI 会通过 MCP stdio 逐项调用 10 个工具入口，校验实际输出，再运行 ELF 反编译自检。检查范围还包括隔离网络、回环端口、非 root 写报告、离线报告和命令超时回收。[发布检查](.github/workflows/release-check.yml)
+发布 CI 会通过 MCP stdio 逐项调用工具索引中的入口，校验实际输出，再运行 ELF 反编译自检。检查范围还包括隔离网络、回环端口、非 root 写报告、离线报告和命令超时回收。[发布检查](.github/workflows/release-check.yml)
 
 ## 配置下载源与代理
 

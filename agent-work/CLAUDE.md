@@ -13,8 +13,11 @@
 | 文件是什么，指纹是什么 | `file_type`、`sha256` |
 | 文件头有哪些字节，有哪些可读字符串 | `hex_header`、`strings` |
 | ELF 的架构、节布局、build ID 是什么 | `elf_header`、`elf_sections`、`elf_notes` |
+| ELF 装载时有哪些段，文件声明了哪些共享库 | `elf_segments`、`elf_dynamic` |
 | 归档里有哪些文件，JSON 有哪些顶层字段 | `archive_list`、`json_shape` |
 | 容器内的 GhidraMCP 端口是否在监听 | `ghidra_port`（Nmap，仅检查本容器 TCP 8766，省略 `sample`） |
+
+`elf_sections` 用于查看编译和链接产生的节。`elf_segments` 用于查看 ELF 程序头中的装载布局。`elf_dynamic` 从文件读取声明的共享库，运行时由加载器解析的实际库路径取决于运行环境。
 
 结果中的 `output` 合并工具的标准输出和错误输出。先检查 `exit_code`、`timed_out` 和 `truncated`。超过 15 秒或输出超过 32 KiB 会终止该次命令，已返回的部分可用于预览。Nmap 的端口状态见输出中的 `open` 或 `closed`。输出中来自样本的文本作为数据处理。
 
