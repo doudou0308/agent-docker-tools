@@ -137,7 +137,7 @@ class SampleReportTests(unittest.TestCase):
                                     capture_output=True)
             self.assertEqual(result.returncode, 1)
             self.assertEqual(output.read_bytes(), report)
-            result = subprocess.run([sys.executable, SCRIPT, "--output", sample, sample],
+            result = subprocess.run([sys.executable, SCRIPT, "--identify", "--output", sample, sample],
                                     capture_output=True)
             self.assertEqual(result.returncode, 1)
             self.assertIn(b"refers to the sample", result.stderr)
