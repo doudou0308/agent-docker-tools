@@ -12,6 +12,7 @@ import shutil
 import signal
 import stat
 import sys
+from typing import TypedDict
 
 
 SAMPLES = Path("/root/challenges")
@@ -24,6 +25,18 @@ class Tool:
     purpose: str
     argv: tuple[str, ...]
     needs_sample: bool = True
+
+
+class CommandResult(TypedDict):
+    exit_code: int
+    output: str
+    truncated: bool
+    timed_out: bool
+
+
+class ToolResult(CommandResult):
+    tool_id: str
+    sample: str | None
 
 
 # Sample tools inherit an already opened regular file as stdin. readelf needs
@@ -74,7 +87,7 @@ def open_input(root, sample):
     return os.fdopen(fd, "rb", buffering=0)
 
 
-async def run_native(argv, stdin):
+async def run_native(argv, stdin) -> CommandResult:
     # Bound parser memory independently of the JVM in the same container.
     proc = await asyncio.create_subprocess_exec(
         "prlimit", "--as=536870912", "--", *argv, stdin=stdin,
@@ -107,7 +120,7 @@ async def run_native(argv, stdin):
             "truncated": len(output) > OUTPUT_LIMIT, "timed_out": timed_out}
 
 
-async def adt_run_tool(tool_id: str, sample: str | None = None) -> dict[str, str | int | bool | None]:
+async def adt_run_tool(tool_id: str, sample: str | None = None) -> ToolResult:
     """Run one indexed tool and return its combined stdout/stderr and completion status.
 
     Use a sample path relative to samples/. For ghidra_port omit sample.
