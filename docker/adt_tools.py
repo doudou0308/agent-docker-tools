@@ -12,7 +12,7 @@ import shutil
 import signal
 import stat
 import sys
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 
 SAMPLES = Path("/root/challenges")
@@ -39,6 +39,14 @@ class ToolResult(CommandResult):
     sample: str | None
 
 
+class ToolEntry(TypedDict):
+    id: str
+    purpose: str
+    binary: str
+    input: Literal["sample", "none"]
+    available: bool
+
+
 # Sample tools inherit an already opened regular file as stdin. readelf needs
 # a seekable filename, which Linux exposes as /proc/self/fd/0.
 TOOLS = {
@@ -59,7 +67,7 @@ TOOLS = {
 }
 
 
-def adt_list_tools() -> list[dict]:
+def adt_list_tools() -> list[ToolEntry]:
     """List native tool IDs, purposes, required inputs and availability in this container."""
     return [
         {"id": name, "purpose": tool.purpose, "binary": tool.argv[0],
