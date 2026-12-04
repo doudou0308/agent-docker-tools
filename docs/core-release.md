@@ -114,7 +114,8 @@ docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/an
 在运行客户端的机器上，用 Python 3.10 或更新版本创建虚拟环境并安装 `mcp==1.28.1`。把虚拟环境 Python 的绝对路径设为启动命令，第一个参数使用 `scripts/report_mcp.py` 的绝对路径。从仓库或解压目录启动时也可继续使用 `-m scripts.report_mcp`。
 
 - `adt_identify` 接受 `samples/` 内的相对路径，返回字节数和 SHA-256。设置 `identify=true` 时，使用宿主机的 `file` 添加 MIME 类型和可识别的 ELF 架构。
-- `adt_get` 读取 `ctf-solutions/` 内的 JSON、JSONL、Markdown 或文本报告。预览最多 32 KiB，超出时返回 `truncated: true`。
+- `adt_list_reports` 按名称列出报告目录顶层的可见 JSON、JSONL、Markdown 和文本报告。若结果包含 `truncated: true`，将当前页最后一个文件名作为下一次调用的 `after`。
+- `adt_get` 读取指定报告的前 32 KiB。需要读取全部内容时，传入 `offset_bytes=0` 开始，然后把每页返回的 `next_offset_bytes` 传给下一次调用。该字段为 `null` 时表示到达结尾。分页期间应保持报告内容不变。
 - `adt_status` 查询本机 Docker 中指定容器的运行状态和健康摘要。Docker 不可用时返回结构化错误。
 - `adt_capabilities` 返回预览限制以及本机是否有 Docker CLI 和 `file`。
 
