@@ -214,10 +214,10 @@ if __name__ == "__main__":
         if args.batch:
             status = report_directory(args.sample, args.output, identify=args.identify, unique=args.unique)
         else:
-            report = inspect_sample(args.sample, identify=args.identify or args.format == "markdown")
-            contents = format_markdown(report) if args.format == "markdown" else json.dumps(report)
             if args.output is not None:
                 ensure_distinct_output(args.output, args.sample)
+            report = inspect_sample(args.sample, identify=args.identify or args.format == "markdown")
+            contents = format_markdown(report) if args.format == "markdown" else json.dumps(report)
             write_report(args.output, (contents,))
             status = 0
     except OSError as error:
