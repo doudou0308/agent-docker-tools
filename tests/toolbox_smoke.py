@@ -23,6 +23,8 @@ async def main():
             "strings": ("sample.txt", "plain text fixture"),
             "elf_header": ("toolbox.elf", "ELF64"),
             "elf_sections": ("toolbox.elf", ".text"),
+            "elf_segments": ("toolbox.elf", "LOAD"),
+            "elf_dynamic": ("toolbox.elf", "(NEEDED)"),
             "elf_notes": ("toolbox.elf", "Build ID"),
             "archive_list": ("toolbox.tar", "sample.txt"),
             "json_shape": ("toolbox.json", '["demo"]'),

@@ -62,6 +62,8 @@ TOOLS = {
     "strings": Tool("查看至少 8 字节的可打印字符串及十六进制偏移", ("strings", "-a", "-t", "x", "-n", "8")),
     "elf_header": Tool("查看 ELF 架构、入口和字节序", ("readelf", "-hW", "/proc/self/fd/0")),
     "elf_sections": Tool("列出 ELF 节、大小和文件偏移", ("readelf", "-SW", "/proc/self/fd/0")),
+    "elf_segments": Tool("查看 ELF 程序头和装载段", ("readelf", "-lW", "/proc/self/fd/0")),
+    "elf_dynamic": Tool("查看 ELF 动态链接信息和声明的共享库", ("readelf", "-dW", "/proc/self/fd/0")),
     "elf_notes": Tool("查看 ELF notes 和可用的 build ID", ("readelf", "-nW", "/proc/self/fd/0")),
     "archive_list": Tool("列出 ZIP 或 tar 等归档的成员", ("bsdtar", "-tf", "-")),
     "json_shape": Tool("列出 JSON 对象的顶层键、数组长度或标量类型", (
