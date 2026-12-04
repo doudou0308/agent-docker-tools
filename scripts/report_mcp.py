@@ -30,6 +30,12 @@ ROOT = Path(__file__).resolve().parents[1]
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
 
+def container_name(value):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", value):
+        raise ValueError("invalid Docker container name")
+    return value
+
+
 def resolve_file(root, name):
     relative = Path(name)
     if not relative.parts or relative.anchor or ".." in relative.parts:
@@ -70,8 +76,7 @@ def read_report(root, path):
 def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
                   container: str = "agent-docker-tools", audit=None) -> FastMCP:
     samples, reports = samples.resolve(), reports.resolve()
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", container):
-        raise ValueError("invalid Docker container name")
+    container_name(container)
     server = FastMCP("agent-docker-tools-reports")
     audit_lock = Lock()
 
@@ -175,6 +180,10 @@ if __name__ == "__main__":
                         help="container queried by adt_status")
     parser.add_argument("--audit-log", type=Path, help="optional host-only JSONL audit path")
     args = parser.parse_args()
+    try:
+        container_name(args.container)
+    except ValueError as error:
+        parser.error(str(error))
     if args.audit_log and any(
         args.audit_log.resolve().is_relative_to(root.resolve())
         for root in (args.samples_dir, args.reports_dir)
