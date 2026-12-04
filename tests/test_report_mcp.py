@@ -90,6 +90,15 @@ class ReportMcpTests(unittest.TestCase):
                     boundary = await client.call_tool("adt_get", {"report": "boundary.txt"})
                     self.assertEqual(boundary.structuredContent["text"], "x" * 32767)
                     self.assertTrue(boundary.structuredContent["truncated"])
+                    first_page = await client.call_tool("adt_get", {"report": "boundary.txt", "offset_bytes": 0})
+                    offset = first_page.structuredContent["next_offset_bytes"]
+                    self.assertEqual(offset, 32767)
+                    next_page = await client.call_tool("adt_get", {"report": "boundary.txt", "offset_bytes": offset})
+                    self.assertEqual(next_page.structuredContent, {
+                        "report": "boundary.txt", "text": "样本", "truncated": False, "next_offset_bytes": None,
+                    })
+                    invalid_offset = await client.call_tool("adt_get", {"report": "boundary.txt", "offset_bytes": -1})
+                    self.assertTrue(invalid_offset.isError)
                     if os.name != "nt":
                         denied_reports.extend(["external.md", "hidden.md", "pipe.txt"])
                     for report in denied_reports:

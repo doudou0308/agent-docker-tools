@@ -8,6 +8,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import time
 from contextlib import nullcontext
 from datetime import datetime, timezone
@@ -51,9 +52,10 @@ def resolve_file(root, name):
     return path
 
 
-def read_report(root, path):
+def read_report(root, path, offset=0):
     if os.name == "nt":
         with open_sample(path) as stream:
+            stream.seek(offset)
             return stream.read(REPORT_LIMIT + 1)
 
     # Anchor the open to the report directory when a container can write there.
@@ -70,6 +72,7 @@ def read_report(root, path):
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise OSError("expected a regular file")
+            stream.seek(offset)
             return stream.read(REPORT_LIMIT + 1)
     finally:
         os.close(folder)
@@ -140,8 +143,10 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
 
     @server.tool(annotations=READ_ONLY)
     @record
-    def adt_get(report: str) -> dict[str, str | bool]:
-        """Read up to 32 KiB of a local text report relative to the reports directory."""
+    def adt_get(report: str, offset_bytes: int | None = None) -> dict[str, str | int | bool | None]:
+        """Read a local text report. Set offset_bytes=0 to start a paginated read."""
+        if offset_bytes is not None and not 0 <= offset_bytes <= sys.maxsize:
+            raise ValueError("offset_bytes must be a non-negative file offset")
         def validate_report_path(relative):
             if relative.suffix.lower() not in REPORT_SUFFIXES or any(
                 part.startswith(".") for part in relative.parts
@@ -153,16 +158,20 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
         path = resolve_file(reports, report)
         validate_report_path(path.relative_to(reports))
         try:
-            data = read_report(reports, path)
+            data = read_report(reports, path, offset_bytes or 0)
         except OSError as error:
             raise ValueError("report could not be read") from error
-        return {
+        truncated = len(data) > REPORT_LIMIT
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        result = {
             "report": report,
-            "text": codecs.getincrementaldecoder("utf-8")("replace").decode(
-                data[:REPORT_LIMIT], final=len(data) <= REPORT_LIMIT,
-            ),
-            "truncated": len(data) > REPORT_LIMIT,
+            "text": decoder.decode(data[:REPORT_LIMIT], final=not truncated),
+            "truncated": truncated,
         }
+        if offset_bytes is not None:
+            pending, _ = decoder.getstate()
+            result["next_offset_bytes"] = offset_bytes + REPORT_LIMIT - len(pending) if truncated else None
+        return result
 
     @server.tool(annotations=READ_ONLY)
     @record
