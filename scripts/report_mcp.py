@@ -121,11 +121,16 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
     @record
     def adt_get(report: str) -> dict[str, str | bool]:
         """Read up to 32 KiB of a local text report relative to the reports directory."""
+        def validate_report_path(relative):
+            if relative.suffix.lower() not in REPORT_SUFFIXES or any(
+                part.startswith(".") for part in relative.parts
+            ):
+                raise ValueError("report must be a visible JSON, JSONL, Markdown, or text file")
+
+        relative = Path(report)
+        validate_report_path(relative)
         path = resolve_file(reports, report)
-        if path.suffix.lower() not in REPORT_SUFFIXES or any(
-            part.startswith(".") for part in (*Path(report).parts, *path.relative_to(reports).parts)
-        ):
-            raise ValueError("report must be a visible JSON, JSONL, Markdown, or text file")
+        validate_report_path(path.relative_to(reports))
         try:
             data = read_report(reports, path)
         except OSError as error:
