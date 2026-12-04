@@ -25,6 +25,8 @@ command: ssh
 args: [-T, -o, BatchMode=yes, -o, StrictHostKeyChecking=yes, kali-docker, docker, exec, -i, agent-docker-tools, adt-tools, mcp]
 ```
 
+如果客户端提示连接中断，先在 Docker 宿主机运行 `docker compose exec -T agent adt-tools list`。若命令不存在，运行 `docker compose up --build --wait --wait-timeout 240`，然后重试。如果索引能读到但调用提示文件不存在，检查样本是否放在 Docker 宿主机的 `samples/`，并且容器用户可以读取该文件。
+
 Chrome DevTools MCP 固定为 `1.14.0`。更新时先核对[上游发行说明](https://github.com/ChromeDevTools/chrome-devtools-mcp/releases)，在使用的 Node.js、Chrome 和 IDE 上启动新版本并验证连接，再修改 `.mcp.json` 中的版本号。回滚时还原原版本号。
 
 容器操作见[项目说明](../.claude/CLAUDE.md)。单独维护的知识库见 [ctf-wiki](https://github.com/doudou0308/ctf-wiki)。
