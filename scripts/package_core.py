@@ -46,6 +46,10 @@ def package(output: Path) -> str:
     }
     for directory in ("samples", "ctf-solutions"):
         contents[f"{directory}/.gitkeep"] = b""
+    contents["SHA256SUMS"] = "".join(
+        f"{hashlib.sha256(content).hexdigest()}  {name}\n"
+        for name, content in sorted(contents.items())
+    ).encode("ascii")
 
     output.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=output.parent, prefix=f".{output.name}.", delete=False) as handle:
