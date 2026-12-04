@@ -14,6 +14,7 @@ class CorePackageTests(unittest.TestCase):
             "Dockerfile",
             "Dockerfile.offline",
             "LICENSE",
+            "SHA256SUMS",
             ".claude/CLAUDE.md",
             "agent-work/CLAUDE.md",
             "agent-work/dsh-registration.yml",
@@ -52,6 +53,11 @@ class CorePackageTests(unittest.TestCase):
                     expected_mode = 0o755 if archive.read(entry).startswith(b"#!") else 0o644
                     self.assertEqual(entry.external_attr >> 16, 0o100000 | expected_mode, entry.filename)
                 root = "agent-docker-tools-core/"
+                manifest = archive.read(root + "SHA256SUMS").decode("ascii").splitlines()
+                self.assertEqual(manifest, [
+                    f"{hashlib.sha256(archive.read(root + path)).hexdigest()}  {path}"
+                    for path in sorted(expected - {"SHA256SUMS"})
+                ])
                 self.assertEqual(archive.read(root + "compose.yml"), archive.read(root + "docker-compose.yml"))
                 for path, digest in known_notice_hashes.items():
                     with self.subTest(path=path):
