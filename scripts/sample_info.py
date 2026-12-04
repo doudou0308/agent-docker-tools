@@ -78,7 +78,7 @@ def identify_mime(stream):
         result = subprocess.run(
             ["file", "-E", "-b", "--mime-type", "-P", f"bytes={PROBE_SIZE}", "-"],
             stdin=stream, capture_output=True,
-            check=True, timeout=10,
+            check=True, timeout=10, env={**os.environ, "LC_ALL": "C"},
         )
     except FileNotFoundError as error:
         raise OSError("file identification requires the 'file' command") from error
@@ -118,7 +118,7 @@ def format_markdown(report):
     )
     lines = ["# Sample report", "", "| Field | Value |", "| --- | --- |"]
     for label, value in fields:
-        cell = re.sub(r"[^\w .-]", lambda match: f"&#{ord(match[0])};", str(value))
+        cell = re.sub(r"[^\w ./-]", lambda match: f"&#{ord(match[0])};", str(value))
         lines.append(f"| {label} | {cell} |")
     return "\n".join(lines)
 
@@ -149,8 +149,11 @@ def write_report(output, lines):
 
 
 def report_directory(directory, output, *, identify):
-    if output is not None and output.parent.resolve() == directory.resolve():
-        raise OSError(f"batch output must be outside the input directory: {output}")
+    if output is not None:
+        output_dir = output.parent.resolve()
+        sample_dir = directory.resolve()
+        if output_dir == sample_dir or sample_dir in output_dir.parents:
+            raise OSError(f"batch output must be outside the input directory: {output}")
     samples = sorted(directory.iterdir(), key=lambda path: path.name)
     failed = False
 

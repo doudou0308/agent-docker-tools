@@ -18,11 +18,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s tests
+      - name: Check sample report MCP over stdio
+        run: |
+          python3 -m venv "$RUNNER_TEMP/report-mcp"
+          "$RUNNER_TEMP/report-mcp/bin/pip" install 'mcp==1.28.1'
+          "$RUNNER_TEMP/report-mcp/bin/python" -m unittest discover -s tests -p test_report_mcp.py
+          "$RUNNER_TEMP/report-mcp/bin/python" -m unittest discover -s tests -p test_adt_tools.py
       - run: bash -n docker/entrypoint.sh
       - run: bash tests/test_shutdown.sh
       - run: |
           docker compose config --quiet
           docker compose -f docker-compose.yml -f docker-compose.debug.yml config --quiet
+          docker compose -f docker-compose.yml -f compose.hardened.yml config --quiet
+          docker compose -f compose.offline.yml config --quiet
 
   offline-smoke:
     runs-on: ubuntu-latest
@@ -71,13 +79,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      COMPOSE_FILE: compose.yml
+      COMPOSE_FILE: docker-compose.yml
     steps:
       - uses: actions/checkout@v4
       - name: Prepare standalone source archive
         run: |
-          python3 scripts/package_core.py "$RUNNER_TEMP/agent-docker-tools-core.zip"
-          unzip -q "$RUNNER_TEMP/agent-docker-tools-core.zip" -d "$RUNNER_TEMP"
+          python3 scripts/package_core.py "$RUNNER_TEMP/agent-docker-tools-core.zip" > "$RUNNER_TEMP/core-source.sha256"
+          cd "$RUNNER_TEMP"
+          sha256sum -c core-source.sha256
+          unzip -q agent-docker-tools-core.zip
       - run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core"
           docker compose build --pull --no-cache
@@ -87,13 +97,39 @@ jobs:
           cd "$RUNNER_TEMP/agent-docker-tools-core"
           mkdir -p samples
           printf 'A plain text fixture for the release check.\n' > samples/sample.txt
-          docker compose up --no-build --wait --wait-timeout 180
+          docker compose up --no-build --wait --wait-timeout 240
           container=$(docker compose ps -q agent)
-          test "$(docker compose port agent 8766)" = "127.0.0.1:8766"
-          test "$(docker inspect "$container" --format '{{len .HostConfig.PortBindings}}')" = 1
+          relay=$(docker compose ps -q mcp-relay)
+          test "$(docker compose port mcp-relay 8766)" = "127.0.0.1:8766"
+          test "$(docker inspect "$container" --format '{{len .HostConfig.PortBindings}}')" = 0
+          test "$(docker inspect "$relay" --format '{{len .HostConfig.PortBindings}}')" = 1
           docker run --rm --network host \
             --entrypoint /opt/tools/ghidra-mcp/venv/bin/python agent-docker-tools:local \
             /opt/tools/ghidra-mcp/healthcheck.py --sse-only
+      - name: Call each indexed native tool through MCP stdio
+        run: |
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          cp /bin/true samples/toolbox.elf
+          tar -cf samples/toolbox.tar -C samples sample.txt
+          printf '{"demo":42}\n' > samples/toolbox.json
+          touch samples/empty.json
+          docker compose exec -T agent /opt/tools/ghidra-mcp/venv/bin/python - < "$GITHUB_WORKSPACE/tests/toolbox_smoke.py"
+      - name: Check command timeout and output preview
+        run: |
+          export ADT_CONTAINER=agent-docker-tools
+          bash tests/test_rexec_container.sh "$RUNNER_TEMP/agent-docker-tools-core"
+      - name: Check the default network and resource limits
+        run: |
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          container=$(docker compose ps -q agent)
+          network=$(docker inspect "$container" --format '{{.HostConfig.NetworkMode}}')
+          test "$(docker network inspect "$network" --format '{{.Internal}}')" = true
+          docker compose exec -T agent awk '$2 == "00000000" { exit 1 }' /proc/net/route
+          test "$(docker inspect "$container" --format '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.RestartPolicy.Name}}')" = '512 8589934592 4000000000 no'
+          caps=$(docker inspect "$container" --format '{{json .HostConfig.CapDrop}}')
+          case "$caps" in '["ALL"]'|'["CAP_ALL"]') ;; *) exit 1 ;; esac
+          caps=$(docker inspect "$container" --format '{{json .HostConfig.CapAdd}}')
+          case "$caps" in '["DAC_OVERRIDE"]'|'["CAP_DAC_OVERRIDE"]') ;; *) exit 1 ;; esac
       - name: Check licenses, read-only mounts and report output
         run: |
           set -x
@@ -123,17 +159,53 @@ jobs:
           container=$(docker compose ps -q agent)
           docker compose stop
           test "$(docker inspect "$container" --format '{{.State.ExitCode}}')" = 0
+      - name: Check headless ELF analysis and decompilation
+        run: |
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/analysis_smoke.py
       - name: Check debug override
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core"
           export COMPOSE_FILE="$COMPOSE_FILE:docker-compose.debug.yml"
           docker compose down
-          docker compose up --no-build --wait --wait-timeout 180
+          docker compose up --no-build --wait --wait-timeout 240
           container=$(docker compose ps -q agent)
-          cap_add=$(docker inspect "$container" --format '{{json .HostConfig.CapAdd}}')
-          case "$cap_add" in '["SYS_PTRACE"]'|'["CAP_SYS_PTRACE"]') ;; *) exit 1 ;; esac
+          docker inspect "$container" --format '{{json .HostConfig.CapAdd}}' | python3 -c '
+          import json
+          import sys
+          assert {cap.removeprefix("CAP_") for cap in json.load(sys.stdin)} == {"DAC_OVERRIDE", "SYS_PTRACE"}
+          '
+      - name: Check optional non-root and read-only mode
+        run: |
+          cd "$RUNNER_TEMP/agent-docker-tools-core"
+          docker compose down
+          export COMPOSE_FILE="$COMPOSE_FILE:compose.hardened.yml"
+          export ADT_UID="$(id -u)" ADT_GID="$(id -g)"
+          export ADT_MEM_LIMIT=1500m ADT_GHIDRA_MEM=768m
+          mkdir -p ctf-solutions/hardened
+          chmod 0700 ctf-solutions/hardened
+          docker compose up --no-build --wait --wait-timeout 240
+          container=$(docker compose ps -q agent)
+          test "$(docker inspect "$container" --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.Memory}}')" = 'true 1572864000'
+          test "$(docker compose port mcp-relay 8766)" = "127.0.0.1:8766"
+          docker compose exec -T agent sh -exc '
+            test "$(id -u)" != 0
+            test "$(pwd)" = /root
+            grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status
+            touch /tmp/write-probe
+            for path in /root /root/challenges /root/scripts; do
+              if touch "$path/write-probe" 2>/dev/null; then exit 1; fi
+            done
+            file --brief --mime-type /root/challenges/sample.txt > /root/ctf-solutions/hardened/sample-report.txt
+          '
+          grep -Fx 'text/plain' ctf-solutions/hardened/sample-report.txt
+          docker compose exec -T agent /opt/tools/ghidra-mcp/venv/bin/python - < "$GITHUB_WORKSPACE/tests/toolbox_smoke.py"
       - if: always()
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core" || exit 0
+          docker compose ps --all || true
+          for container in $(docker compose ps --all --quiet); do
+            docker inspect --format '{{.Name}} {{json .State.Health}}' "$container" || true
+          done
           docker compose logs --no-color --tail=100 || true
           docker compose down

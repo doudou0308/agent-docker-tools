@@ -1,0 +1,96 @@
+import asyncio
+from datetime import timedelta
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(importlib.util.find_spec("mcp"), "MCP SDK is needed for the stdio smoke test")
+class ReportMcpTests(unittest.TestCase):
+    def test_stdio_reports_only_files_inside_samples(self):
+        asyncio.run(self.check_stdio())
+
+    async def check_stdio(self):
+        from mcp import ClientSession, StdioServerParameters
+        from mcp.client.stdio import stdio_client
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            samples = root / "samples"
+            samples.mkdir()
+            reports = root / "reports"
+            reports.mkdir()
+            audit = root / "audit.jsonl"
+            report_name = "报告.md"
+            (reports / report_name).write_bytes(b"x" * 40000)
+            (reports / "boundary.txt").write_bytes(b"x" * 32767 + "样本".encode())
+            (reports / ".private.jsonl").write_bytes(b"private")
+            name = "样本.txt"
+            (samples / name).write_bytes(b"report fixture")
+            external = root / "external"
+            external.write_bytes(b"outside")
+            if os.name != "nt":
+                (samples / "external link").symlink_to(external)
+                (reports / "external.md").symlink_to(external)
+                (reports / "hidden.md").symlink_to(reports / ".private.jsonl")
+                os.mkfifo(reports / "pipe.txt")
+            params = StdioServerParameters(
+                command=sys.executable,
+                args=[str(ROOT / "scripts" / "report_mcp.py"), "--samples-dir", str(samples),
+                      "--reports-dir", str(reports), "--audit-log", str(audit),
+                      "--container", "adt-reports-mcp-test-unavailable"],
+                cwd=root,
+            )
+            async with stdio_client(params) as (read, write):
+                async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=10)) as client:
+                    await client.initialize()
+                    tools = (await client.list_tools()).tools
+                    self.assertCountEqual(
+                        [tool.name for tool in tools],
+                        ["adt_identify", "adt_get", "adt_status", "adt_capabilities"],
+                    )
+                    self.assertTrue(all(tool.annotations.readOnlyHint for tool in tools))
+                    result = await client.call_tool("adt_identify", {"sample": name})
+                    self.assertFalse(result.isError)
+                    self.assertEqual(result.structuredContent, {
+                        "name": name,
+                        "size_bytes": 14,
+                        "sha256": hashlib.sha256(b"report fixture").hexdigest(),
+                    })
+                    denied = ["../external", str(external)]
+                    if os.name != "nt":
+                        denied.append("external link")
+                    for sample in denied:
+                        result = await client.call_tool("adt_identify", {"sample": sample})
+                        self.assertTrue(result.isError)
+                    result = await client.call_tool("adt_get", {"report": report_name})
+                    self.assertFalse(result.isError)
+                    self.assertEqual(result.structuredContent, {
+                        "report": report_name, "text": "x" * 32768, "truncated": True,
+                    })
+                    denied_reports = [".private.jsonl", "../external", str(reports / report_name)]
+                    boundary = await client.call_tool("adt_get", {"report": "boundary.txt"})
+                    self.assertEqual(boundary.structuredContent["text"], "x" * 32767)
+                    self.assertTrue(boundary.structuredContent["truncated"])
+                    if os.name != "nt":
+                        denied_reports.extend(["external.md", "hidden.md", "pipe.txt"])
+                    for report in denied_reports:
+                        result = await client.call_tool("adt_get", {"report": report})
+                        self.assertTrue(result.isError)
+                    status = await client.call_tool("adt_status", {})
+                    self.assertFalse(status.isError)
+                    state = status.structuredContent
+                    self.assertTrue(state.get("error") or state["state"] == "missing")
+            events = [json.loads(line) for line in audit.read_text(encoding="utf-8").splitlines()]
+            self.assertTrue(any(event["tool"] == "adt_get" and event["success"] for event in events))
+            self.assertTrue(any(event["tool"] == "adt_get" and not event["success"] for event in events))
+            self.assertTrue(all(set(event) == {"tool", "timestamp", "elapsed_ms", "success"}
+                                for event in events))

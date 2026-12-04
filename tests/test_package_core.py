@@ -14,19 +14,28 @@ class CorePackageTests(unittest.TestCase):
             "Dockerfile",
             "Dockerfile.offline",
             "LICENSE",
+            ".claude/CLAUDE.md",
+            "agent-work/CLAUDE.md",
+            "agent-work/dsh-registration.yml",
+            "compose.hardened.yml",
+            "docker-compose.yml",
+            "scripts/analysis_smoke.py",
             "README.md",
             "agent-work/.mcp.json",
             "compose.offline.yml",
             "compose.yml",
             "ctf-solutions/.gitkeep",
             "docker-compose.debug.yml",
+            "docker/adt_tools.py",
             "docker/entrypoint.sh",
             "docker/healthcheck.py",
+            "docker/mcp_relay.py",
             "docker/licenses/ghidra-mcp.LICENSE",
             "docker/licenses/ghidra-mcp.NOTICE",
             "docker/stop-children.sh",
             "samples/.gitkeep",
             "scripts/rexec.py",
+            "scripts/report_mcp.py",
             "scripts/sample_info.py",
         }
         known_notice_hashes = {
@@ -39,6 +48,11 @@ class CorePackageTests(unittest.TestCase):
             with ZipFile(output) as archive:
                 self.assertIsNone(archive.testzip())
                 self.assertCountEqual(archive.namelist(), [f"agent-docker-tools-core/{path}" for path in expected])
+                for entry in archive.infolist():
+                    expected_mode = 0o755 if archive.read(entry).startswith(b"#!") else 0o644
+                    self.assertEqual(entry.external_attr >> 16, 0o100000 | expected_mode, entry.filename)
+                root = "agent-docker-tools-core/"
+                self.assertEqual(archive.read(root + "compose.yml"), archive.read(root + "docker-compose.yml"))
                 for path, digest in known_notice_hashes.items():
                     with self.subTest(path=path):
                         data = archive.read(f"agent-docker-tools-core/{path}")

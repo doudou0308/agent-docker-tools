@@ -1,3 +1,4 @@
 # Bash scripts are also run from Windows checkouts via WSL and Docker.
 *.sh text eol=lf
 Dockerfile* text eol=lf
+docker/adt_tools.py text eol=lf

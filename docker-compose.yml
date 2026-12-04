@@ -7,25 +7,70 @@ services:
     build:
       context: .
       args:
+        GHIDRA_DOWNLOAD_URL: "${ADT_GHIDRA_DOWNLOAD_URL:-https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.1.4_build/ghidra_12.1.4_PUBLIC_20260921.zip}"
+        GHIDRA_MCP_DOWNLOAD_BASE: "${ADT_GHIDRA_MCP_DOWNLOAD_BASE:-https://github.com/bethington/ghidra-mcp/releases/download/v7.0.0}"
         http_proxy: "${ADT_BUILD_HTTP_PROXY:-}"
         https_proxy: "${ADT_BUILD_HTTPS_PROXY:-}"
         PIP_INDEX_URL: "${ADT_PIP_INDEX_URL:-https://pypi.org/simple}"
-    ports:
-      - "127.0.0.1:8766:8766"
+    networks:
+      - isolated
     volumes:
       - ./samples:/root/challenges:ro
       - ./scripts:/root/scripts:ro
       - ./ctf-solutions:/root/ctf-solutions
     environment:
-      http_proxy: "${ADT_HTTP_PROXY:-}"
-      https_proxy: "${ADT_HTTPS_PROXY:-}"
-      no_proxy: "localhost,127.0.0.1"
+      ADT_GHIDRA_MEM: "${ADT_GHIDRA_MEM:-768m}"
+      ADT_READY_TIMEOUT: "${ADT_READY_TIMEOUT:-180}"
+    healthcheck:
+      start_period: "${ADT_READY_TIMEOUT:-180}s"
     cap_drop:
-      - NET_RAW
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
     security_opt:
       - "no-new-privileges:true"
+    pids_limit: ${ADT_PIDS_LIMIT:-512}
+    mem_limit: ${ADT_MEM_LIMIT:-8g}
+    # Optional for tooling that reads the Deploy specification. Keep both values equal.
+    # deploy:
+    #   resources:
+    #     limits:
+    #       memory: ${ADT_MEM_LIMIT:-8g}
+    cpus: ${ADT_CPUS:-4}
     init: true
     stop_grace_period: 15s
     stdin_open: true
     tty: true
-    restart: unless-stopped
+    restart: "no"
+
+  mcp-relay:
+    image: agent-docker-tools:local
+    pull_policy: never
+    entrypoint: ["python3", "/opt/mcp-relay.py"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 64
+    mem_limit: 128m
+    cpus: 0.5
+    init: true
+    depends_on:
+      agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/opt/tools/ghidra-mcp/venv/bin/python", "/opt/tools/ghidra-mcp/healthcheck.py", "--sse-only"]
+      interval: 5s
+      timeout: 8s
+      retries: 3
+    networks:
+      - isolated
+      - default
+    ports:
+      - "127.0.0.1:8766:8766"
+
+networks:
+  isolated:
+    internal: true

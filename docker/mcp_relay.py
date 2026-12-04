@@ -1,0 +1,44 @@
+"""Forward the host's published MCP port to the isolated core service."""
+
+import asyncio
+from contextlib import suppress
+
+
+async def forward(reader, writer):
+    while data := await reader.read(65536):
+        writer.write(data)
+        await writer.drain()
+
+
+async def relay(client_reader, client_writer):
+    core_writer = None
+    tasks = []
+    try:
+        core_reader, core_writer = await asyncio.open_connection("agent", 8766)
+        tasks = [
+            asyncio.create_task(forward(client_reader, core_writer)),
+            asyncio.create_task(forward(core_reader, client_writer)),
+        ]
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    except OSError:
+        # The core may be stopping, or the client may already have disconnected.
+        pass
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for writer in (core_writer, client_writer):
+            if writer is not None:
+                writer.close()
+                with suppress(OSError):
+                    await writer.wait_closed()
+
+
+async def main():
+    server = await asyncio.start_server(relay, "0.0.0.0", 8766)
+    async with server:
+        await server.serve_forever()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -4,8 +4,10 @@
 !LICENSE
 !docker/
 docker/**
+!docker/adt_tools.py
 !docker/entrypoint.sh
 !docker/healthcheck.py
+!docker/mcp_relay.py
 !docker/stop-children.sh
 !docker/licenses/ghidra-mcp.LICENSE
 !docker/licenses/ghidra-mcp.NOTICE
