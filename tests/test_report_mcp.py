@@ -78,6 +78,10 @@ class ReportMcpTests(unittest.TestCase):
                     denied = ["../external", str(external)]
                     if os.name != "nt":
                         denied.append("external link")
+                    else:
+                        stream = await client.call_tool("adt_identify", {"sample": name + ":data"})
+                        self.assertTrue(stream.isError)
+                        self.assertIn("ordinary file", stream.content[0].text)
                     for sample in denied:
                         result = await client.call_tool("adt_identify", {"sample": sample})
                         self.assertTrue(result.isError)
