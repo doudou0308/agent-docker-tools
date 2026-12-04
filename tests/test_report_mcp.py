@@ -31,6 +31,7 @@ class ReportMcpTests(unittest.TestCase):
             audit = root / "audit.jsonl"
             report_name = "报告.md"
             (reports / report_name).write_bytes(b"x" * 40000)
+            (reports / "boundary.txt").write_bytes(b"x" * 32767 + "样本".encode())
             (reports / ".private.jsonl").write_bytes(b"private")
             name = "样本.txt"
             (samples / name).write_bytes(b"report fixture")
@@ -75,6 +76,9 @@ class ReportMcpTests(unittest.TestCase):
                         "report": report_name, "text": "x" * 32768, "truncated": True,
                     })
                     denied_reports = [".private.jsonl", "../external", str(reports / report_name)]
+                    boundary = await client.call_tool("adt_get", {"report": "boundary.txt"})
+                    self.assertEqual(boundary.structuredContent["text"], "x" * 32767)
+                    self.assertTrue(boundary.structuredContent["truncated"])
                     if os.name != "nt":
                         denied_reports.extend(["external.md", "hidden.md"])
                     for report in denied_reports:

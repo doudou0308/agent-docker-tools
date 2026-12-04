@@ -1,6 +1,7 @@
 """Expose read-only local analysis tools over MCP stdio."""
 
 import argparse
+import codecs
 import json
 import os
 import re
@@ -126,7 +127,9 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
             raise ValueError("report could not be read") from error
         return {
             "report": report,
-            "text": data[:REPORT_LIMIT].decode("utf-8", "replace"),
+            "text": codecs.getincrementaldecoder("utf-8")("replace").decode(
+                data[:REPORT_LIMIT], final=len(data) <= REPORT_LIMIT,
+            ),
             "truncated": len(data) > REPORT_LIMIT,
         }
 
