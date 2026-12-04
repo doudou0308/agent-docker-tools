@@ -38,7 +38,7 @@ TOOLS = {
     "elf_notes": Tool("查看 ELF notes 和可用的 build ID", ("readelf", "-nW", "/proc/self/fd/0")),
     "archive_list": Tool("列出 ZIP 或 tar 等归档的成员", ("bsdtar", "-tf", "-")),
     "json_shape": Tool("列出 JSON 对象的顶层键、数组长度或标量类型", (
-        "jq", "-c", 'if type == "object" then keys_unsorted elif type == "array" then {length:length} else type end',
+        "jq", "-ce", 'if type == "object" then keys_unsorted elif type == "array" then {length:length} else type end',
     )),
     "ghidra_port": Tool("检查本容器 127.0.0.1:8766 的 TCP 监听状态", (
         "nmap", "--unprivileged", "-n", "-Pn", "-sT", "-p", "8766", "127.0.0.1",

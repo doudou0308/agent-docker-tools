@@ -40,6 +40,8 @@ async def main():
             assert expected in " ".join(result["output"].split()), result
         invalid = await client.call_tool("adt_run_tool", {"tool_id": "json_shape", "sample": "sample.txt"})
         assert invalid.structuredContent["exit_code"] != 0, invalid
+        empty = await client.call_tool("adt_run_tool", {"tool_id": "json_shape", "sample": "empty.json"})
+        assert empty.structuredContent["exit_code"] != 0, empty
 
 
 if __name__ == "__main__":
