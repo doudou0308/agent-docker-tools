@@ -7,13 +7,27 @@ import sys
 import tempfile
 import unittest
 
-from scripts.sample_info import format_markdown
+from scripts.sample_info import format_markdown, write_report
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sample_info.py"
 
 
 class SampleReportTests(unittest.TestCase):
+    def test_partial_write_preserves_existing_report_and_removes_temporary_file(self):
+        def failing_lines():
+            yield "first line"
+            raise OSError("sample disappeared")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "report.jsonl"
+            output.write_bytes(b"previous report\n")
+            with self.assertRaisesRegex(OSError, "sample disappeared"):
+                write_report(output, failing_lines())
+            self.assertEqual(output.read_bytes(), b"previous report\n")
+            self.assertEqual(list(root.iterdir()), [output])
+
     def test_batch_orders_files_and_skips_nested_directories(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
