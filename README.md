@@ -92,7 +92,8 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 | 工具 | 返回内容 |
 | --- | --- |
 | `adt_identify` | `samples/` 中指定文件的大小和 SHA-256。设置 `identify=true` 时，使用本机 `file` 添加 MIME 类型，并报告可识别的 ELF 架构。 |
-| `adt_get` | `ctf-solutions/` 中指定文本报告的前 32 KiB。超限时返回 `truncated: true`。 |
+| `adt_list_reports` | 按名称列出报告目录顶层的可见文本报告，每页最多 100 项。 |
+| `adt_get` | 读取 `ctf-solutions/` 中指定文本报告，每次最多 32 KiB。传入 `offset_bytes=0` 开始分页。 |
 | `adt_status` | MCP 所在机器上的 Docker 容器状态及健康摘要。本机 Docker 不可用时返回结构化错误。 |
 | `adt_capabilities` | 报告预览上限，以及本机是否安装了 Docker CLI 和 `file`。 |
 
