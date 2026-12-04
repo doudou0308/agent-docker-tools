@@ -32,6 +32,9 @@ class ReportMcpTests(unittest.TestCase):
             report_name = "报告.md"
             (reports / report_name).write_bytes(b"x" * 40000)
             (reports / "boundary.txt").write_bytes(b"x" * 32767 + "样本".encode())
+            for index in range(100):
+                (reports / f"a-{index:03d}.txt").touch()
+            (reports / "skip.elf").touch()
             (reports / ".private.jsonl").write_bytes(b"private")
             name = "样本.txt"
             (samples / name).write_bytes(b"report fixture")
@@ -55,9 +58,16 @@ class ReportMcpTests(unittest.TestCase):
                     tools = (await client.list_tools()).tools
                     self.assertCountEqual(
                         [tool.name for tool in tools],
-                        ["adt_identify", "adt_get", "adt_status", "adt_capabilities"],
+                        ["adt_identify", "adt_list_reports", "adt_get", "adt_status", "adt_capabilities"],
                     )
                     self.assertTrue(all(tool.annotations.readOnlyHint for tool in tools))
+                    page = (await client.call_tool("adt_list_reports", {})).structuredContent
+                    self.assertEqual(len(page["reports"]), 100)
+                    self.assertTrue(page["truncated"])
+                    tail = await client.call_tool("adt_list_reports", {"after": page["reports"][-1]})
+                    self.assertEqual(tail.structuredContent, {
+                        "reports": ["boundary.txt", report_name], "truncated": False,
+                    })
                     result = await client.call_tool("adt_identify", {"sample": name})
                     self.assertFalse(result.isError)
                     self.assertEqual(result.structuredContent, {
@@ -68,6 +78,10 @@ class ReportMcpTests(unittest.TestCase):
                     denied = ["../external", str(external)]
                     if os.name != "nt":
                         denied.append("external link")
+                    else:
+                        stream = await client.call_tool("adt_identify", {"sample": name + ":data"})
+                        self.assertTrue(stream.isError)
+                        self.assertIn("ordinary file", stream.content[0].text)
                     for sample in denied:
                         result = await client.call_tool("adt_identify", {"sample": sample})
                         self.assertTrue(result.isError)
@@ -80,6 +94,15 @@ class ReportMcpTests(unittest.TestCase):
                     boundary = await client.call_tool("adt_get", {"report": "boundary.txt"})
                     self.assertEqual(boundary.structuredContent["text"], "x" * 32767)
                     self.assertTrue(boundary.structuredContent["truncated"])
+                    first_page = await client.call_tool("adt_get", {"report": "boundary.txt", "offset_bytes": 0})
+                    offset = first_page.structuredContent["next_offset_bytes"]
+                    self.assertEqual(offset, 32767)
+                    next_page = await client.call_tool("adt_get", {"report": "boundary.txt", "offset_bytes": offset})
+                    self.assertEqual(next_page.structuredContent, {
+                        "report": "boundary.txt", "text": "样本", "truncated": False, "next_offset_bytes": None,
+                    })
+                    invalid_offset = await client.call_tool("adt_get", {"report": "boundary.txt", "offset_bytes": -1})
+                    self.assertTrue(invalid_offset.isError)
                     if os.name != "nt":
                         denied_reports.extend(["external.md", "hidden.md", "pipe.txt"])
                     for report in denied_reports:
