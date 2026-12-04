@@ -30,6 +30,7 @@ jobs:
           docker compose config --quiet
           docker compose -f docker-compose.yml -f docker-compose.debug.yml config --quiet
           docker compose -f docker-compose.yml -f compose.hardened.yml config --quiet
+          docker compose -f compose.offline.yml config --quiet
 
   offline-smoke:
     runs-on: ubuntu-latest
