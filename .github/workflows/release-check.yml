@@ -43,6 +43,7 @@ jobs:
         run: |
           python3 scripts/package_core.py "$RUNNER_TEMP/agent-docker-tools-core.zip"
           unzip -q "$RUNNER_TEMP/agent-docker-tools-core.zip" -d "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP/agent-docker-tools-core" && sha256sum --strict -c SHA256SUMS)
           bash tests/test_offline.sh "$RUNNER_TEMP/agent-docker-tools-core"
       - name: Export and verify downloadable assets
         if: github.event_name == 'workflow_dispatch' && inputs.release_version != ''
@@ -88,6 +89,8 @@ jobs:
           cd "$RUNNER_TEMP"
           sha256sum -c core-source.sha256
           unzip -q agent-docker-tools-core.zip
+          cd agent-docker-tools-core
+          sha256sum --strict -c SHA256SUMS
       - run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core"
           docker compose build --pull --no-cache
