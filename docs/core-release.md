@@ -41,6 +41,8 @@ python3 scripts/sample_info.py --format markdown --output ctf-solutions/adt-exam
 python3 scripts/sample_info.py --batch --identify --output ctf-solutions/samples.jsonl samples
 ~~~
 
+要按 SHA-256 合并重复样本，将 `--unique` 和 `--batch` 一起使用。每组记录包含按文件名排序的代表文件及其 `duplicates` 列表，读取失败的条目各自保留。
+
 要在无网络的容器里检查同一个文件，先构建独立的离线镜像。构建会下载 Python、`file` 和 Debian 基础镜像。运行命令把样本和脚本挂载为只读，并在退出时移除容器。
 
 ~~~sh
