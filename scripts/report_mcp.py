@@ -152,8 +152,13 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
             return {"container": container, "error": "Docker is unavailable or did not respond"}
         if result.returncode:
             return {"container": container, "error": "Docker could not list containers"}
-        state, _, status = result.stdout.strip().partition("\t")
-        return {"container": container, "running": state == "running", "state": state or "missing",
+        rows = result.stdout.splitlines()
+        if not rows:
+            return {"container": container, "running": False, "state": "missing", "status": ""}
+        if len(rows) != 1 or "\t" not in rows[0]:
+            return {"container": container, "error": "Docker returned unexpected container status"}
+        state, status = rows[0].split("\t", 1)
+        return {"container": container, "running": state == "running", "state": state,
                 "status": status}
 
     @server.tool(annotations=READ_ONLY)
