@@ -3,6 +3,7 @@
 
 import argparse
 import asyncio
+import codecs
 from contextlib import ExitStack
 from dataclasses import dataclass
 import json
@@ -124,8 +125,10 @@ async def run_native(argv, stdin) -> CommandResult:
             except ProcessLookupError:
                 pass
             await proc.communicate()
-    return {"exit_code": proc.returncode, "output": output[:OUTPUT_LIMIT].decode("utf-8", "replace"),
-            "truncated": len(output) > OUTPUT_LIMIT, "timed_out": timed_out}
+    truncated = len(output) > OUTPUT_LIMIT
+    preview = codecs.getincrementaldecoder("utf-8")("replace").decode(output[:OUTPUT_LIMIT], final=not truncated)
+    return {"exit_code": proc.returncode, "output": preview,
+            "truncated": truncated, "timed_out": timed_out}
 
 
 async def adt_run_tool(tool_id: str, sample: str | None = None) -> ToolResult:
