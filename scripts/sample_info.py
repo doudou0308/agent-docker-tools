@@ -49,7 +49,7 @@ def fingerprint(path):
     return inspect_sample(path)
 
 
-def inspect_sample(path, *, identify=False):
+def inspect_sample(path, *, identify=False, mime_cache=None):
     digest = hashlib.sha256()
     with open_sample(path) as stream:
         initial = os.fstat(stream.fileno())
@@ -62,16 +62,21 @@ def inspect_sample(path, *, identify=False):
                 break
             digest.update(block)
             size += len(block)
+        sha256 = digest.hexdigest()
         if identify:
-            stream.seek(0)
-            mime_type = identify_mime(stream)
+            mime_type = mime_cache.get(sha256) if mime_cache is not None else None
+            if mime_type is None:
+                stream.seek(0)
+                mime_type = identify_mime(stream)
         final = os.fstat(stream.fileno())
         if (initial.st_size, initial.st_mtime_ns, initial.st_ctime_ns) != (
             final.st_size, final.st_mtime_ns, final.st_ctime_ns,
         ):
             raise OSError(f"sample changed during inspection: {path.name}")
-    report = {"name": path.name, "size_bytes": size, "sha256": digest.hexdigest()}
+    report = {"name": path.name, "size_bytes": size, "sha256": sha256}
     if identify:
+        if mime_cache is not None:
+            mime_cache[sha256] = mime_type
         report["mime_type"] = mime_type
         architecture = elf_architecture(prefix)
         if architecture is not None:
@@ -162,6 +167,7 @@ def report_directory(directory, output, *, identify, unique=False):
             raise OSError(f"batch output must be outside the input directory: {output}")
     samples = sorted(directory.iterdir(), key=lambda path: path.name)
     failed = False
+    mime_cache = {} if unique and identify else None
 
     def records():
         nonlocal failed
@@ -170,7 +176,7 @@ def report_directory(directory, output, *, identify, unique=False):
                 mode = sample.lstat().st_mode
                 if stat.S_ISDIR(mode) or stat.S_ISLNK(mode):
                     continue
-                report = inspect_sample(sample, identify=identify)
+                report = inspect_sample(sample, identify=identify, mime_cache=mime_cache)
             except OSError as error:
                 failed = True
                 report = {"name": sample.name, "error": error.strerror or str(error)}
