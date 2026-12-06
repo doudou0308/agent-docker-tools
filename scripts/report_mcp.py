@@ -10,7 +10,7 @@ import stat
 import subprocess
 import sys
 import time
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from functools import wraps
 from heapq import nsmallest
@@ -54,11 +54,12 @@ def resolve_file(root, name):
     return path
 
 
-def read_report(root, path, offset=0):
+@contextmanager
+def open_report(root, path):
     if os.name == "nt":
         with open_sample(path) as stream:
-            stream.seek(offset)
-            return stream.read(REPORT_LIMIT + 1)
+            yield stream
+        return
 
     # Anchor the open to the report directory when a container can write there.
     # Replacing a checked path component with a symlink must not redirect a read.
@@ -74,10 +75,15 @@ def read_report(root, path, offset=0):
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
                 raise OSError("expected a regular file")
-            stream.seek(offset)
-            return stream.read(REPORT_LIMIT + 1)
+            yield stream
     finally:
         os.close(folder)
+
+
+def read_report(root, path, offset=0):
+    with open_report(root, path) as stream:
+        stream.seek(offset)
+        return stream.read(REPORT_LIMIT + 1)
 
 
 def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
