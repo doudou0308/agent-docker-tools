@@ -96,11 +96,23 @@ class ReportMcpTests(unittest.TestCase):
                     self.assertTrue(boundary.structuredContent["truncated"])
                     first_page = await client.call_tool("adt_get", {"report": "boundary.txt", "offset_bytes": 0})
                     offset = first_page.structuredContent["next_offset_bytes"]
+                    revision = first_page.structuredContent["revision"]
                     self.assertEqual(offset, 32767)
-                    next_page = await client.call_tool("adt_get", {"report": "boundary.txt", "offset_bytes": offset})
+                    next_page = await client.call_tool("adt_get", {
+                        "report": "boundary.txt", "offset_bytes": offset, "revision": revision,
+                    })
                     self.assertEqual(next_page.structuredContent, {
                         "report": "boundary.txt", "text": "样本", "truncated": False, "next_offset_bytes": None,
+                        "revision": revision,
                     })
+                    replacement = reports / "replacement"
+                    replacement.write_bytes(b"B" * 32773)
+                    replacement.replace(reports / "boundary.txt")
+                    stale = await client.call_tool("adt_get", {
+                        "report": "boundary.txt", "offset_bytes": offset, "revision": revision,
+                    })
+                    self.assertTrue(stale.isError)
+                    self.assertIn("revision changed", stale.content[0].text)
                     invalid_offset = await client.call_tool("adt_get", {"report": "boundary.txt", "offset_bytes": -1})
                     self.assertTrue(invalid_offset.isError)
                     if os.name != "nt":
