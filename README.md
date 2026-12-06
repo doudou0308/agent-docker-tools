@@ -49,7 +49,7 @@ MIME 识别需要系统提供 `file` 命令，脚本只读取样本字节。只�
 python3 scripts/sample_info.py --batch --identify --output ctf-solutions/samples.jsonl samples
 ~~~
 
-加上 `--unique` 可按 SHA-256 合并重复文件。每组以排序后的第一个文件为代表，其他文件名列在 `duplicates` 中。读取失败的文件仍保留各自的错误记录。离线容器同样接受 `--batch --unique`。
+加上 `--unique` 可按 SHA-256 合并重复文件。每组以排序后的第一个成功读取的文件为代表，其他文件名列在 `duplicates` 中。每个文件仍会计算哈希。与 `--identify` 一起使用时，同一哈希复用已成功的 MIME 检测结果。读取失败的文件仍保留各自的错误记录。离线容器同样接受 `--batch --unique`。
 
 ## 离线检查
 
