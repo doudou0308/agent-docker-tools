@@ -28,6 +28,11 @@ class ReportMcpTests(unittest.TestCase):
             samples.mkdir()
             reports = root / "reports"
             reports.mkdir()
+            nested = reports / "case"
+            nested.mkdir()
+            (nested / "a.md").write_text("first", encoding="utf-8")
+            (nested / "b.txt").write_text("second", encoding="utf-8")
+            (nested / ".hidden.txt").touch()
             audit = root / "audit.jsonl"
             report_name = "报告.md"
             (reports / report_name).write_bytes(b"x" * 40000)
@@ -45,6 +50,7 @@ class ReportMcpTests(unittest.TestCase):
                 (reports / "external.md").symlink_to(external)
                 (reports / "hidden.md").symlink_to(reports / ".private.jsonl")
                 os.mkfifo(reports / "pipe.txt")
+                (reports / "case-link").symlink_to(nested, target_is_directory=True)
             params = StdioServerParameters(
                 command=sys.executable,
                 args=[str(ROOT / "scripts" / "report_mcp.py"), "--samples-dir", str(samples),
@@ -68,6 +74,22 @@ class ReportMcpTests(unittest.TestCase):
                     self.assertEqual(tail.structuredContent, {
                         "reports": ["boundary.txt", report_name], "truncated": False,
                     })
+                    subdir = await client.call_tool("adt_list_reports", {"directory": "case"})
+                    self.assertEqual(subdir.structuredContent, {
+                        "reports": ["case/a.md", "case/b.txt"], "truncated": False,
+                    })
+                    subdir_tail = await client.call_tool(
+                        "adt_list_reports", {"directory": "case", "after": "case/a.md"},
+                    )
+                    self.assertEqual(subdir_tail.structuredContent["reports"], ["case/b.txt"])
+                    discovered = await client.call_tool("adt_get", {"report": "case/b.txt"})
+                    self.assertEqual(discovered.structuredContent["text"], "second")
+                    invalid_directories = ["../reports", str(reports), ".hidden"]
+                    if os.name != "nt":
+                        invalid_directories.append("case-link")
+                    for directory in invalid_directories:
+                        result = await client.call_tool("adt_list_reports", {"directory": directory})
+                        self.assertTrue(result.isError, directory)
                     result = await client.call_tool("adt_identify", {"sample": name})
                     self.assertFalse(result.isError)
                     self.assertEqual(result.structuredContent, {
