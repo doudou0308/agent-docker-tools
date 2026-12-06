@@ -8,6 +8,7 @@ async def forward(reader, writer):
     while data := await reader.read(65536):
         writer.write(data)
         await writer.drain()
+    writer.write_eof()
 
 
 async def relay(client_reader, client_writer):
@@ -19,7 +20,8 @@ async def relay(client_reader, client_writer):
             asyncio.create_task(forward(client_reader, core_writer)),
             asyncio.create_task(forward(core_reader, client_writer)),
         ]
-        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        # A TCP peer may finish sending while it still expects a response.
+        await asyncio.gather(*tasks)
     except OSError:
         # The core may be stopping, or the client may already have disconnected.
         pass
