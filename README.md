@@ -98,6 +98,8 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 | `adt_status` | MCP 所在机器上的 Docker 容器状态及健康摘要。本机 Docker 不可用时返回结构化错误。 |
 | `adt_capabilities` | 报告预览上限，以及本机是否安装了 Docker CLI 和 `file`。 |
 
+如果报告按案件存放，可以用 `adt_list_reports(directory="case-a")` 查看该目录的文件，并把返回的 `case-a/result.md` 直接传给 `adt_get`。如果需要翻页，同时传入当前的 `directory` 和上一页最后一个路径 `after`。
+
 如果 DSH 跑在 Windows、Docker 跑在 Kali 虚拟机上，SSH 隧道用于 GhidraMCP 的 SSE 连接。stdio 服务读取 Windows 上的样本与报告，容器状态应在 Kali 上查询。目录覆盖和 JSONL 审计参数见[核心版说明](docs/core-release.md#通过-stdio-调用样本报告)。
 
 ## 按需调试和调用脚本
