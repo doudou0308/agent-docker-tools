@@ -6,14 +6,44 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from scripts.sample_info import format_markdown, write_report
+from scripts.sample_info import format_markdown, report_directory, write_report
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sample_info.py"
 
 
 class SampleReportTests(unittest.TestCase):
+    def test_unique_batch_reuses_only_successful_mime_probes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            samples = root / "samples"
+            samples.mkdir()
+            for name in ("a", "b", "c"):
+                (samples / name).write_bytes(b"repeated")
+            output = root / "report.jsonl"
+            with patch("scripts.sample_info.identify_mime",
+                       side_effect=[OSError("temporary failure"), "text/plain"]) as probe:
+                self.assertEqual(report_directory(samples, output, identify=True, unique=True), 1)
+                self.assertEqual(probe.call_count, 2)
+            failed, representative = (json.loads(line) for line in output.read_text().splitlines())
+            self.assertEqual((failed["name"], failed["error"]), ("a", "temporary failure"))
+            self.assertEqual(representative["name"], "b")
+            self.assertEqual(representative["duplicates"], ["c"])
+            self.assertEqual(representative["mime_type"], "text/plain")
+
+    def test_default_batch_identifies_each_filename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            samples = root / "samples"
+            samples.mkdir()
+            for name in ("a", "b"):
+                (samples / name).write_bytes(b"repeated")
+            with patch("scripts.sample_info.identify_mime", return_value="text/plain") as probe:
+                self.assertEqual(report_directory(samples, root / "report.jsonl", identify=True), 0)
+                self.assertEqual(probe.call_count, 2)
+
     def test_batch_unique_groups_by_content_and_keeps_filename_order(self):
         with tempfile.TemporaryDirectory() as directory:
             samples = Path(directory)
