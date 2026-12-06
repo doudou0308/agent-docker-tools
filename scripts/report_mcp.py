@@ -2,6 +2,7 @@
 
 import argparse
 import codecs
+import hashlib
 import json
 import os
 import re
@@ -80,10 +81,22 @@ def open_report(root, path):
         os.close(folder)
 
 
-def read_report(root, path, offset=0):
+def report_revision(stream):
+    info = os.fstat(stream.fileno())
+    fields = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    return hashlib.sha256(repr(fields).encode("ascii")).hexdigest()
+
+
+def read_report(root, path, offset=0, revision=None):
     with open_report(root, path) as stream:
+        before = report_revision(stream)
+        if revision is not None and revision != before:
+            raise ValueError("report revision changed; restart at offset zero")
         stream.seek(offset)
-        return stream.read(REPORT_LIMIT + 1)
+        data = stream.read(REPORT_LIMIT + 1)
+        if report_revision(stream) != before:
+            raise ValueError("report changed during reading; retry from offset zero")
+        return data, before
 
 
 def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
@@ -151,10 +164,13 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
 
     @server.tool(annotations=READ_ONLY)
     @record
-    def adt_get(report: str, offset_bytes: int | None = None) -> dict[str, str | int | bool | None]:
+    def adt_get(report: str, offset_bytes: int | None = None,
+                revision: str | None = None) -> dict[str, str | int | bool | None]:
         """Read a local text report. Set offset_bytes=0 to start a paginated read."""
         if offset_bytes is not None and not 0 <= offset_bytes <= sys.maxsize:
             raise ValueError("offset_bytes must be a non-negative file offset")
+        if revision is not None and offset_bytes is None:
+            raise ValueError("revision requires offset_bytes")
         def validate_report_path(relative):
             if relative.suffix.lower() not in REPORT_SUFFIXES or any(
                 part.startswith(".") for part in relative.parts
@@ -166,7 +182,7 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
         path = resolve_file(reports, report)
         validate_report_path(path.relative_to(reports))
         try:
-            data = read_report(reports, path, offset_bytes or 0)
+            data, current_revision = read_report(reports, path, offset_bytes or 0, revision)
         except OSError as error:
             raise ValueError("report could not be read") from error
         truncated = len(data) > REPORT_LIMIT
@@ -179,6 +195,7 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
         if offset_bytes is not None:
             pending, _ = decoder.getstate()
             result["next_offset_bytes"] = offset_bytes + REPORT_LIMIT - len(pending) if truncated else None
+            result["revision"] = current_revision
         return result
 
     @server.tool(annotations=READ_ONLY)
