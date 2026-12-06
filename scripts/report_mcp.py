@@ -10,7 +10,7 @@ import stat
 import subprocess
 import sys
 import time
-from contextlib import nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from datetime import datetime, timezone
 from functools import wraps
 from heapq import nsmallest
@@ -52,6 +52,32 @@ def resolve_file(root, name):
     if not path.is_relative_to(root):
         raise ValueError("file must resolve inside its configured directory")
     return path
+
+
+@contextmanager
+def scan_report_directory(root, directory):
+    relative = Path(directory)
+    if relative.anchor or any(part.startswith(".") for part in relative.parts):
+        raise ValueError("directory must be relative and visible inside the report root")
+    with ExitStack() as stack:
+        if os.name == "nt":
+            folder = root
+            for part in relative.parts:
+                if ":" in part:
+                    raise ValueError("directory must name an ordinary directory")
+                folder /= part
+                info = folder.lstat()
+                if not stat.S_ISDIR(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    raise ValueError("directory must not be a link")
+        else:
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            folder = os.open(root, flags)
+            stack.callback(os.close, folder)
+            for part in relative.parts:
+                folder = os.open(part, flags, dir_fd=folder)
+                stack.callback(os.close, folder)
+        with os.scandir(folder) as entries:
+            yield relative, entries
 
 
 def read_report(root, path, offset=0):
@@ -126,19 +152,20 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
 
     @server.tool(annotations=READ_ONLY)
     @record
-    def adt_list_reports(after: str = "") -> dict[str, list[str] | bool]:
-        """List visible text report names at the report root, sorted by name.
+    def adt_list_reports(after: str = "", directory: str = "") -> dict[str, list[str] | bool]:
+        """List visible text reports at the report root or inside a named subdirectory.
 
-        For the next page, set after to the last name from the previous page.
+        Paths are relative to the report root and sorted by name. For the next
+        page, pass the same directory and the last returned path as after.
         """
         try:
-            with os.scandir(reports) as entries:
-                names = nsmallest(REPORT_LIST_LIMIT + 1, (
-                    entry.name for entry in entries
-                    if entry.name > after and not entry.name.startswith(".")
+            with scan_report_directory(reports, directory) as (relative, entries):
+                paths = ((relative / entry.name).as_posix() for entry in entries
+                    if not entry.name.startswith(".")
                     and Path(entry.name).suffix.lower() in REPORT_SUFFIXES
                     and entry.is_file(follow_symlinks=False)
-                ))
+                )
+                names = nsmallest(REPORT_LIST_LIMIT + 1, (path for path in paths if path > after))
         except OSError as error:
             raise ValueError("reports directory could not be listed") from error
         return {"reports": names[:REPORT_LIST_LIMIT], "truncated": len(names) > REPORT_LIST_LIMIT}
