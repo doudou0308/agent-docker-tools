@@ -4,6 +4,9 @@ import asyncio
 from contextlib import suppress
 
 
+CONNECT_TIMEOUT = 5
+
+
 async def forward(reader, writer):
     while data := await reader.read(65536):
         writer.write(data)
@@ -15,14 +18,16 @@ async def relay(client_reader, client_writer):
     core_writer = None
     tasks = []
     try:
-        core_reader, core_writer = await asyncio.open_connection("agent", 8766)
+        core_reader, core_writer = await asyncio.wait_for(
+            asyncio.open_connection("agent", 8766), timeout=CONNECT_TIMEOUT,
+        )
         tasks = [
             asyncio.create_task(forward(client_reader, core_writer)),
             asyncio.create_task(forward(core_reader, client_writer)),
         ]
         # A TCP peer may finish sending while it still expects a response.
         await asyncio.gather(*tasks)
-    except OSError:
+    except (OSError, asyncio.TimeoutError):
         # The core may be stopping, or the client may already have disconnected.
         pass
     finally:
