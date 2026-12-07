@@ -32,6 +32,17 @@ jobs:
           docker compose -f docker-compose.yml -f compose.hardened.yml config --quiet
           docker compose -f compose.offline.yml config --quiet
 
+  checks-windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Check Windows host behavior
+        run: python -m unittest discover -s tests
+
   offline-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15
