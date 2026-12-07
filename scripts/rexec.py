@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Run commands and copy files between the host and the local analysis container."""
 
+import codecs
+from contextlib import suppress
 import math
 import os
+from pathlib import Path
 import shlex
 import shutil
 import subprocess
@@ -53,10 +56,20 @@ def _preview(stream):
     stream.seek(0)
     if size <= OUTPUT_LIMIT:
         return stream.read().decode("utf-8", "replace"), None
-    with tempfile.NamedTemporaryFile(prefix="adt-rexec-", suffix=".log", delete=False) as log:
-        shutil.copyfileobj(stream, log)
-    stream.seek(0)
-    return stream.read(OUTPUT_LIMIT).decode("utf-8", "replace"), log.name
+    name = None
+    try:
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        preview = decoder.decode(stream.read(OUTPUT_LIMIT), final=False)
+        stream.seek(0)
+        with tempfile.NamedTemporaryFile(prefix="adt-rexec-", suffix=".log", delete=False) as log:
+            name = log.name
+            shutil.copyfileobj(stream, log)
+    except BaseException:
+        if name is not None:
+            with suppress(OSError):
+                Path(name).unlink(missing_ok=True)
+        raise
+    return preview, name
 
 
 def _configured_timeout(default: float) -> float:
@@ -96,7 +109,13 @@ def run(cmd: str, workdir: str = WORK_DIR, timeout=_DEFAULT_TIMEOUT) -> subproce
                 err.truncate(err.tell() - len(marker))
                 timed_out = True
         result.stdout, out_log = _preview(out)
-        result.stderr, err_log = _preview(err)
+        try:
+            result.stderr, err_log = _preview(err)
+        except BaseException:
+            if out_log is not None:
+                with suppress(OSError):
+                    Path(out_log).unlink(missing_ok=True)
+            raise
         result.output_files = {k: v for k, v in (("stdout", out_log), ("stderr", err_log)) if v}
         result.truncated = bool(result.output_files)
         for stream, path in result.output_files.items():
