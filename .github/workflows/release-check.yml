@@ -2,6 +2,8 @@ name: Release checks
 
 on:
   pull_request:
+  push:
+    branches: [master]
   workflow_dispatch:
     inputs:
       release_version:
@@ -11,6 +13,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-check-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   checks:
