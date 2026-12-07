@@ -109,7 +109,13 @@ def run(cmd: str, workdir: str = WORK_DIR, timeout=_DEFAULT_TIMEOUT) -> subproce
                 err.truncate(err.tell() - len(marker))
                 timed_out = True
         result.stdout, out_log = _preview(out)
-        result.stderr, err_log = _preview(err)
+        try:
+            result.stderr, err_log = _preview(err)
+        except BaseException:
+            if out_log is not None:
+                with suppress(OSError):
+                    Path(out_log).unlink(missing_ok=True)
+            raise
         result.output_files = {k: v for k, v in (("stdout", out_log), ("stderr", err_log)) if v}
         result.truncated = bool(result.output_files)
         for stream, path in result.output_files.items():

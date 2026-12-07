@@ -35,6 +35,27 @@ class RexecTests(unittest.TestCase):
             self.assertEqual(list(Path(directory).iterdir()), [])
 
     @patch("scripts.rexec.subprocess.run")
+    def test_second_overflow_failure_removes_both_temporary_logs(self, execute):
+        data = b"x" * (rexec.OUTPUT_LIMIT + 1)
+        execute.side_effect = completed(data, data)
+        copy = rexec.shutil.copyfileobj
+
+        calls = 0
+
+        def fail_on_second(stream, log):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                log.write(b"partial")
+                raise OSError("second log failed")
+            copy(stream, log)
+        with TemporaryDirectory() as directory, patch.object(rexec.tempfile, "tempdir", directory):
+            with patch.object(rexec.shutil, "copyfileobj", side_effect=fail_on_second):
+                with self.assertRaisesRegex(OSError, "second log failed"):
+                    rexec.run("produce both streams")
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    @patch("scripts.rexec.subprocess.run")
     def test_preview_does_not_replace_a_split_utf8_character(self, execute):
         prefix = b"x" * (rexec.OUTPUT_LIMIT - 1)
         data = prefix + "样".encode("utf-8") + b"suffix"
