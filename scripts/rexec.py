@@ -2,8 +2,10 @@
 """Run commands and copy files between the host and the local analysis container."""
 
 import codecs
+from contextlib import suppress
 import math
 import os
+from pathlib import Path
 import shlex
 import shutil
 import subprocess
@@ -54,11 +56,20 @@ def _preview(stream):
     stream.seek(0)
     if size <= OUTPUT_LIMIT:
         return stream.read().decode("utf-8", "replace"), None
-    with tempfile.NamedTemporaryFile(prefix="adt-rexec-", suffix=".log", delete=False) as log:
-        shutil.copyfileobj(stream, log)
-    stream.seek(0)
-    decoder = codecs.getincrementaldecoder("utf-8")("replace")
-    return decoder.decode(stream.read(OUTPUT_LIMIT), final=False), log.name
+    name = None
+    try:
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        preview = decoder.decode(stream.read(OUTPUT_LIMIT), final=False)
+        stream.seek(0)
+        with tempfile.NamedTemporaryFile(prefix="adt-rexec-", suffix=".log", delete=False) as log:
+            name = log.name
+            shutil.copyfileobj(stream, log)
+    except BaseException:
+        if name is not None:
+            with suppress(OSError):
+                Path(name).unlink(missing_ok=True)
+        raise
+    return preview, name
 
 
 def _configured_timeout(default: float) -> float:
