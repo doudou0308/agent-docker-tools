@@ -44,6 +44,16 @@ async def main():
         assert invalid.structuredContent["exit_code"] != 0, invalid
         empty = await client.call_tool("adt_run_tool", {"tool_id": "json_shape", "sample": "empty.json"})
         assert empty.structuredContent["exit_code"] != 0, empty
+        for filename, expected in (("array.json", '{"length":2}'), ("null.json", '"null"')):
+            response = await client.call_tool("adt_run_tool", {"tool_id": "json_shape", "sample": filename})
+            assert not response.isError, response.content
+            result = response.structuredContent
+            assert result["exit_code"] == 0 and result["output"].strip() == expected, result
+        multiple = await client.call_tool("adt_run_tool", {"tool_id": "json_shape", "sample": "multiple.json"})
+        assert not multiple.isError, multiple.content
+        result = multiple.structuredContent
+        assert result["exit_code"] != 0 and "expected exactly one JSON value" in result["output"], result
+        assert not result["output"].startswith("["), result
 
 
 if __name__ == "__main__":

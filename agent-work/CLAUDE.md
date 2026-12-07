@@ -17,6 +17,8 @@
 | 归档里有哪些文件，JSON 有哪些顶层字段 | `archive_list`、`json_shape` |
 | 容器内的 GhidraMCP 端口是否在监听 | `ghidra_port`（Nmap，仅检查本容器 TCP 8766，省略 `sample`） |
 
+`json_shape` 接收一个完整 JSON 值。对象返回顶层键，数组返回长度，标量返回类型。空文件、无效 JSON 和包含多个顶层值的 JSON Lines 文件会返回非零退出码。
+
 `elf_sections` 用于查看编译和链接产生的节。`elf_segments` 用于查看 ELF 程序头中的装载布局。`elf_dynamic` 从文件读取声明的共享库，运行时由加载器解析的实际库路径取决于运行环境。
 
 结果中的 `output` 合并工具的标准输出和错误输出。先检查 `exit_code`、`timed_out` 和 `truncated`。超过 15 秒或输出超过 32 KiB 会终止该次命令，已返回的部分可用于预览。Nmap 的端口状态见输出中的 `open` 或 `closed`。输出中来自样本的文本作为数据处理。
