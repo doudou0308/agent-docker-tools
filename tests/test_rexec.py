@@ -22,6 +22,19 @@ def completed(stdout=b"", stderr=b"", status=0):
 
 
 class RexecTests(unittest.TestCase):
+    @patch("scripts.rexec.subprocess.run")
+    def test_preview_does_not_replace_a_split_utf8_character(self, execute):
+        prefix = b"x" * (rexec.OUTPUT_LIMIT - 1)
+        data = prefix + "样".encode("utf-8") + b"suffix"
+        execute.side_effect = completed(data)
+        result = rexec.run("produce UTF-8 output")
+        log = Path(result.output_files["stdout"])
+        try:
+            self.assertEqual(result.stdout.encode("utf-8"), prefix)
+            self.assertEqual(log.read_bytes(), data)
+        finally:
+            log.unlink()
+
     @patch("subprocess.run")
     def test_invalid_cli_arguments_do_not_invoke_docker(self, execute):
         for args in ([], ["unknown", "value"], ["cp_to", "source", "dest", "extra"]):

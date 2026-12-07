@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run commands and copy files between the host and the local analysis container."""
 
+import codecs
 import math
 import os
 import shlex
@@ -56,7 +57,8 @@ def _preview(stream):
     with tempfile.NamedTemporaryFile(prefix="adt-rexec-", suffix=".log", delete=False) as log:
         shutil.copyfileobj(stream, log)
     stream.seek(0)
-    return stream.read(OUTPUT_LIMIT).decode("utf-8", "replace"), log.name
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    return decoder.decode(stream.read(OUTPUT_LIMIT), final=False), log.name
 
 
 def _configured_timeout(default: float) -> float:
