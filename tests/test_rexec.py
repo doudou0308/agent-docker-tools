@@ -4,6 +4,7 @@ import os
 import runpy
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +23,17 @@ def completed(stdout=b"", stderr=b"", status=0):
 
 
 class RexecTests(unittest.TestCase):
+    def test_failed_preview_copy_does_not_leave_a_partial_log(self):
+        def fail_after_write(_stream, log):
+            log.write(b"partial")
+            raise OSError("simulated full disk")
+
+        with TemporaryDirectory() as directory, patch.object(rexec.tempfile, "tempdir", directory):
+            with patch.object(rexec.shutil, "copyfileobj", side_effect=fail_after_write):
+                with self.assertRaisesRegex(OSError, "full disk"):
+                    rexec._preview(io.BytesIO(b"x" * (rexec.OUTPUT_LIMIT + 1)))
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
     @patch("scripts.rexec.subprocess.run")
     def test_preview_does_not_replace_a_split_utf8_character(self, execute):
         prefix = b"x" * (rexec.OUTPUT_LIMIT - 1)
