@@ -142,6 +142,8 @@ docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/an
 
 发布 CI 会通过 MCP stdio 逐项调用工具索引中的入口，校验实际输出，再运行 ELF 反编译自检。检查范围还包括隔离网络、回环端口、非 root 写报告、离线报告和命令超时回收。[发布检查](.github/workflows/release-check.yml)
 
+Windows CI 使用 Python 3.11 运行宿主机测试，包括真实的 MCP stdio 会话、Windows 路径处理和报告分页。Linux CI 验证容器及镜像。
+
 ## 配置下载源与代理
 
 需要时在仓库根目录的 `.env` 中配置以下变量。代理用于镜像构建。
