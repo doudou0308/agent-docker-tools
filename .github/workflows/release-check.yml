@@ -116,6 +116,9 @@ jobs:
           tar -cf samples/toolbox.tar -C samples sample.txt
           printf '{"demo":42}\n' > samples/toolbox.json
           touch samples/empty.json
+          printf '[1,2]\n' > samples/array.json
+          printf 'null\n' > samples/null.json
+          printf '{"one":1}\n{"two":2}\n' > samples/multiple.json
           docker compose exec -T agent /opt/tools/ghidra-mcp/venv/bin/python - < "$GITHUB_WORKSPACE/tests/toolbox_smoke.py"
       - name: Check command timeout and output preview
         run: |
