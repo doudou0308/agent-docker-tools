@@ -24,6 +24,12 @@ except ImportError:
 SAMPLES = Path("/root/challenges")
 OUTPUT_LIMIT = 32 * 1024
 TIMEOUT = 15
+JSON_SHAPE = (
+    'input as $value | if isempty(inputs) then '
+    '$value | (if type == "object" then keys_unsorted '
+    'elif type == "array" then {length:length} else type end) '
+    'else error("expected exactly one JSON value") end'
+)
 
 
 @dataclass(frozen=True)
@@ -67,7 +73,7 @@ TOOLS = {
     "elf_notes": Tool("查看 ELF notes 和可用的 build ID", ("readelf", "-nW", "/proc/self/fd/0")),
     "archive_list": Tool("列出 ZIP 或 tar 等归档的成员", ("bsdtar", "-tf", "-")),
     "json_shape": Tool("列出 JSON 对象的顶层键、数组长度或标量类型", (
-        "jq", "-ce", 'if type == "object" then keys_unsorted elif type == "array" then {length:length} else type end',
+        "jq", "-nce", JSON_SHAPE,
     )),
     "ghidra_port": Tool("检查本容器 127.0.0.1:8766 的 TCP 监听状态", (
         "nmap", "--unprivileged", "-n", "-Pn", "-sT", "-p", "8766", "127.0.0.1",
