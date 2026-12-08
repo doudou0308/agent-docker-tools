@@ -1,13 +1,30 @@
 import hashlib
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from scripts.package_core import package
+from scripts.package_core import ROOT, package
 
 
 class CorePackageTests(unittest.TestCase):
+    def test_verify_cli_accepts_exact_bytes_and_rejects_alterations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "core.zip"
+            digest = package(archive)
+            command = [sys.executable, str(ROOT / "scripts/package_core.py"), str(archive), "--verify"]
+            good = subprocess.run([*command, digest.upper()], capture_output=True, check=True)
+            self.assertIn(b"core.zip: OK", good.stdout)
+            with archive.open("ab") as stream:
+                stream.write(b"changed")
+            bad = subprocess.run([*command, digest], capture_output=True)
+            self.assertEqual(bad.returncode, 1)
+            self.assertIn(b"SHA-256 mismatch", bad.stderr)
+            invalid = subprocess.run([*command, "not-a-digest"], capture_output=True)
+            self.assertEqual(invalid.returncode, 2)
+
     def test_export_scope_and_dependency_notices(self):
         expected = {
             ".dockerignore",
