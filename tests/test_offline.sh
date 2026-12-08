@@ -49,11 +49,16 @@ batch = [json.loads(line) for line in batch_path.read_text().splitlines()]
 assert batch == sorted(reports, key=lambda report: report["name"]), batch
 PY
 
-mkdir -p samples/offline-unique
-cp samples/offline-fixtures/offline-text.txt samples/offline-unique/first.txt
-cp samples/offline-fixtures/offline-text.txt samples/offline-unique/last.txt
-cp samples/offline-fixtures/offline-elf samples/offline-unique/other.elf
-"${compose[@]}" "${runner[@]}" --batch --identify --unique /samples/offline-unique --output /reports/unique.jsonl
+unique_samples=$(mktemp -d samples/offline-unique.XXXXXXXX)
+cleanup_unique() {
+    rm -f -- "$unique_samples/first.txt" "$unique_samples/last.txt" "$unique_samples/other.elf" "$unique_samples/middle.pipe"
+    rmdir -- "$unique_samples"
+}
+trap cleanup_unique EXIT
+cp samples/offline-fixtures/offline-text.txt "$unique_samples/first.txt"
+cp samples/offline-fixtures/offline-text.txt "$unique_samples/last.txt"
+cp samples/offline-fixtures/offline-elf "$unique_samples/other.elf"
+"${compose[@]}" "${runner[@]}" --batch --identify --unique "/$unique_samples" --output /reports/unique.jsonl
 
 python3 - <<'PY'
 import json
@@ -69,9 +74,9 @@ assert groups == [
 ], groups
 PY
 
-mkfifo samples/offline-unique/middle.pipe
+mkfifo "$unique_samples/middle.pipe"
 status=0
-"${compose[@]}" "${runner[@]}" --batch --identify --unique /samples/offline-unique --output /reports/partial.jsonl || status=$?
+"${compose[@]}" "${runner[@]}" --batch --identify --unique "/$unique_samples" --output /reports/partial.jsonl || status=$?
 test "$status" -eq 1
 
 python3 - <<'PY'
