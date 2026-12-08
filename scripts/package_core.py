@@ -39,6 +39,14 @@ FILES = {
 }
 
 
+def hash_archive(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def package(output: Path) -> str:
     contents = {
         destination: (ROOT / source).read_bytes().replace(b"\r\n", b"\n")
@@ -62,7 +70,7 @@ def package(output: Path) -> str:
                 mode = 0o755 if content.startswith(b"#!") else 0o644
                 entry.external_attr = (0o100000 | mode) << 16
                 archive.writestr(entry, content, compress_type=ZIP_DEFLATED, compresslevel=9)
-        checksum = hashlib.sha256(temporary.read_bytes()).hexdigest()
+        checksum = hash_archive(temporary)
         os.replace(temporary, output)
     finally:
         temporary.unlink(missing_ok=True)
