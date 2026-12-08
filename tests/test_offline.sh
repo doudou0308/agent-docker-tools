@@ -69,6 +69,23 @@ assert groups == [
 ], groups
 PY
 
+mkfifo samples/offline-unique/middle.pipe
+status=0
+"${compose[@]}" "${runner[@]}" --batch --identify --unique /samples/offline-unique --output /reports/partial.jsonl || status=$?
+test "$status" -eq 1
+
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+reports = Path("ctf-solutions")
+groups = [json.loads(line) for line in (reports / "unique.jsonl").read_text().splitlines()]
+partial = [json.loads(line) for line in (reports / "partial.jsonl").read_text().splitlines()]
+assert [item["name"] for item in partial] == ["first.txt", "middle.pipe", "other.elf"], partial
+assert "regular file" in partial[1]["error"], partial
+assert partial[0::2] == groups, partial
+PY
+
 "${compose[@]}" run --rm -T --user "$(id -u):$(id -g)" --entrypoint python3 offline - <<'PY'
 from pathlib import Path
 
