@@ -49,6 +49,26 @@ batch = [json.loads(line) for line in batch_path.read_text().splitlines()]
 assert batch == sorted(reports, key=lambda report: report["name"]), batch
 PY
 
+mkdir -p samples/offline-unique
+cp samples/offline-fixtures/offline-text.txt samples/offline-unique/first.txt
+cp samples/offline-fixtures/offline-text.txt samples/offline-unique/last.txt
+cp samples/offline-fixtures/offline-elf samples/offline-unique/other.elf
+"${compose[@]}" "${runner[@]}" --batch --identify --unique /samples/offline-unique --output /reports/unique.jsonl
+
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+reports = Path("ctf-solutions")
+text = json.loads((reports / "offline-text.json").read_text())
+elf = json.loads((reports / "offline-elf.json").read_text())
+groups = [json.loads(line) for line in (reports / "unique.jsonl").read_text().splitlines()]
+assert groups == [
+    {**text, "name": "first.txt", "duplicates": ["last.txt"]},
+    {**elf, "name": "other.elf", "duplicates": []},
+], groups
+PY
+
 "${compose[@]}" run --rm -T --user "$(id -u):$(id -g)" --entrypoint python3 offline - <<'PY'
 from pathlib import Path
 
