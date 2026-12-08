@@ -58,15 +58,23 @@ def check_analysis(workspace, client):
 
 def wait_for_rest(server, client, startup_seconds):
     deadline = time.monotonic() + startup_seconds
-    while (status := server.poll()) is None and time.monotonic() < deadline:
+    last_error = None
+    while (status := server.poll()) is None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
         try:
-            with client.open("http://127.0.0.1:8089/check_connection", timeout=2):
+            with client.open("http://127.0.0.1:8089/check_connection", timeout=min(2, remaining)):
                 return
-        except URLError:
-            time.sleep(1)
+        except (URLError, TimeoutError) as error:
+            last_error = error
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(1, remaining))
     if status is not None:
         raise RuntimeError(f"Ghidra entrypoint exited before readiness with status {status}.")
-    raise RuntimeError("Ghidra REST did not start within the startup budget.")
+    detail = f" Last probe error: {last_error}" if last_error is not None else ""
+    raise RuntimeError(f"Ghidra REST did not start within {startup_seconds:g}s.{detail}")
 
 
 def main():
