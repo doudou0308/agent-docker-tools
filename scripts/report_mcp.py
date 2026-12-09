@@ -260,9 +260,11 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
     @server.tool(annotations=READ_ONLY)
     @record
     def adt_capabilities() -> dict[str, str | int | bool]:
-        """Describe the local report limits and optional dependencies."""
+        """Describe the local report listing and preview limits and optional dependencies."""
         return {
             "report_preview_bytes": REPORT_LIMIT,
+            "report_min_preview_bytes": MIN_REPORT_BYTES,
+            "report_list_max_entries": REPORT_LIST_LIMIT,
             "docker_cli_available": shutil.which("docker") is not None,
             "mime_detection_available": shutil.which("file") is not None,
             "transport": "stdio",

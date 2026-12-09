@@ -67,6 +67,10 @@ class ReportMcpTests(unittest.TestCase):
                         ["adt_identify", "adt_list_reports", "adt_get", "adt_status", "adt_capabilities"],
                     )
                     self.assertTrue(all(tool.annotations.readOnlyHint for tool in tools))
+                    caps = (await client.call_tool("adt_capabilities", {})).structuredContent
+                    self.assertEqual(caps["report_min_preview_bytes"], 4)
+                    self.assertEqual(caps["report_preview_bytes"], 32768)
+                    self.assertEqual(caps["report_list_max_entries"], 100)
                     page = (await client.call_tool("adt_list_reports", {})).structuredContent
                     self.assertEqual(len(page["reports"]), 100)
                     self.assertTrue(page["truncated"])
