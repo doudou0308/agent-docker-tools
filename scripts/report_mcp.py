@@ -171,12 +171,15 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
 
     @server.tool(annotations=READ_ONLY)
     @record
-    def adt_list_reports(after: str = "", directory: str = "") -> dict[str, list[str] | bool]:
+    def adt_list_reports(after: str = "", directory: str = "",
+                         limit: int = REPORT_LIST_LIMIT) -> dict[str, list[str] | bool]:
         """List visible text reports at the report root or inside a named subdirectory.
 
         Paths are relative to the report root and sorted by name. For the next
         page, pass the same directory and the last returned path as after.
         """
+        if not 1 <= limit <= REPORT_LIST_LIMIT:
+            raise ValueError(f"limit must be between 1 and {REPORT_LIST_LIMIT}")
         try:
             with scan_report_directory(reports, directory) as (relative, entries):
                 paths = ((relative / entry.name).as_posix() for entry in entries
@@ -184,10 +187,10 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
                     and Path(entry.name).suffix.lower() in REPORT_SUFFIXES
                     and entry.is_file(follow_symlinks=False)
                 )
-                names = nsmallest(REPORT_LIST_LIMIT + 1, (path for path in paths if path > after))
+                names = nsmallest(limit + 1, (path for path in paths if path > after))
         except OSError as error:
             raise ValueError("reports directory could not be listed") from error
-        return {"reports": names[:REPORT_LIST_LIMIT], "truncated": len(names) > REPORT_LIST_LIMIT}
+        return {"reports": names[:limit], "truncated": len(names) > limit}
 
     @server.tool(annotations=READ_ONLY)
     @record

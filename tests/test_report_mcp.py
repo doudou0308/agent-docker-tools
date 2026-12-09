@@ -79,9 +79,14 @@ class ReportMcpTests(unittest.TestCase):
                         "reports": ["case/a.md", "case/b.txt"], "truncated": False,
                     })
                     subdir_tail = await client.call_tool(
-                        "adt_list_reports", {"directory": "case", "after": "case/a.md"},
+                        "adt_list_reports", {"directory": "case", "after": "case/a.md", "limit": 1},
                     )
                     self.assertEqual(subdir_tail.structuredContent["reports"], ["case/b.txt"])
+                    bounded = await client.call_tool("adt_list_reports", {"directory": "case", "limit": 1})
+                    self.assertEqual(bounded.structuredContent, {"reports": ["case/a.md"], "truncated": True})
+                    for limit in (0, 101):
+                        denied_limit = await client.call_tool("adt_list_reports", {"limit": limit})
+                        self.assertTrue(denied_limit.isError)
                     discovered = await client.call_tool("adt_get", {"report": "case/b.txt"})
                     self.assertEqual(discovered.structuredContent["text"], "second")
                     invalid_directories = ["../reports", str(reports), ".hidden"]
