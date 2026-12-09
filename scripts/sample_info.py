@@ -49,7 +49,7 @@ def fingerprint(path):
     return inspect_sample(path)
 
 
-def inspect_sample(path, *, identify=False, mime_cache=None):
+def inspect_sample(path, *, identify=False, mime_cache=None, elf_details=False):
     digest = hashlib.sha256()
     with open_sample(path) as stream:
         initial = os.fstat(stream.fileno())
@@ -78,9 +78,13 @@ def inspect_sample(path, *, identify=False, mime_cache=None):
         if mime_cache is not None:
             mime_cache[sha256] = mime_type
         report["mime_type"] = mime_type
-        architecture = elf_architecture(prefix)
+    if identify or elf_details:
+        header = elf_header(prefix)
+        architecture = ELF_ARCHITECTURES.get(header["machine"]) if header else None
         if architecture is not None:
             report["architecture"] = architecture
+        if elf_details and header is not None:
+            report["elf"] = header
     return report
 
 
@@ -165,7 +169,7 @@ def write_report(output, lines):
         temporary.unlink(missing_ok=True)
 
 
-def report_directory(directory, output, *, identify, unique=False):
+def report_directory(directory, output, *, identify, unique=False, elf_details=False):
     if output is not None:
         output_dir = output.parent.resolve()
         sample_dir = directory.resolve()
@@ -182,7 +186,9 @@ def report_directory(directory, output, *, identify, unique=False):
                 mode = sample.lstat().st_mode
                 if stat.S_ISDIR(mode) or stat.S_ISLNK(mode):
                     continue
-                report = inspect_sample(sample, identify=identify, mime_cache=mime_cache)
+                report = inspect_sample(
+                    sample, identify=identify, mime_cache=mime_cache, elf_details=elf_details,
+                )
             except OSError as error:
                 failed = True
                 report = {"name": sample.name, "error": error.strerror or str(error)}
@@ -214,6 +220,7 @@ if __name__ == "__main__":
                         help="inspect a directory's immediate files and write one JSON record per line")
     parser.add_argument("--unique", action="store_true", help="group batch files by SHA-256")
     parser.add_argument("--identify", action="store_true", help="include a MIME type (requires file)")
+    parser.add_argument("--elf-details", action="store_true", help="include class, byte order and machine for ELF files")
     parser.add_argument("--format", choices=("json", "markdown"), default="json",
                         help="report format (Markdown includes identification)")
     parser.add_argument("--output", type=Path, help="write the report to a file instead of stdout")
@@ -224,11 +231,15 @@ if __name__ == "__main__":
         parser.error("--unique requires --batch")
     try:
         if args.batch:
-            status = report_directory(args.sample, args.output, identify=args.identify, unique=args.unique)
+            status = report_directory(
+                args.sample, args.output, identify=args.identify, unique=args.unique, elf_details=args.elf_details,
+            )
         else:
             if args.output is not None:
                 ensure_distinct_output(args.output, args.sample)
-            report = inspect_sample(args.sample, identify=args.identify or args.format == "markdown")
+            report = inspect_sample(
+                args.sample, identify=args.identify or args.format == "markdown", elf_details=args.elf_details,
+            )
             contents = format_markdown(report) if args.format == "markdown" else json.dumps(report)
             write_report(args.output, (contents,))
             status = 0

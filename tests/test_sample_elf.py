@@ -1,10 +1,30 @@
+import json
+from pathlib import Path
 import struct
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from scripts.sample_info import ELF_ARCHITECTURES, elf_architecture, elf_header
 
 
 class ElfArchitectureTests(unittest.TestCase):
+    def test_cli_opt_in_reports_an_unknown_machine_without_mime_detection(self):
+        ident = b"\x7fELF" + bytes([2, 1, 1]) + bytes(9)
+        header = struct.pack("<HHIQQQIHHHHHH", 2, 65535, 1, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0)
+        command = [sys.executable, str(Path(__file__).resolve().parents[1] / "scripts/sample_info.py")]
+        with tempfile.TemporaryDirectory() as directory:
+            sample = Path(directory) / "fixture.elf"
+            sample.write_bytes(ident + header)
+            default = json.loads(subprocess.check_output([*command, str(sample)]))
+            self.assertNotIn("elf", default)
+            for args in ([str(sample)], ["--batch", directory]):
+                detail = json.loads(subprocess.check_output([*command, "--elf-details", *args]))
+                self.assertEqual(detail["elf"], {"class_bits": 64, "byte_order": "little", "machine": 65535})
+                self.assertNotIn("architecture", detail)
+                self.assertNotIn("mime_type", detail)
+
     def test_little_endian_64_bit_and_big_endian_32_bit(self):
         fixtures = (
             (2, 1, "<HHIQQQIHHHHHH", 62, 64, "x86_64"),
