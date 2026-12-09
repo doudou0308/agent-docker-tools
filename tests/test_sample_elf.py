@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from scripts.sample_info import ELF_ARCHITECTURES, elf_architecture
+from scripts.sample_info import ELF_ARCHITECTURES, elf_architecture, elf_header
 
 
 class ElfArchitectureTests(unittest.TestCase):
@@ -15,6 +15,11 @@ class ElfArchitectureTests(unittest.TestCase):
             header = struct.pack(layout, 2, machine, 1, 0, 0, 0, 0, size, 0, 0, 0, 0, 0)
             with self.subTest(architecture=architecture):
                 self.assertEqual(elf_architecture(ident + header), architecture)
+                self.assertEqual(elf_header(ident + header), {
+                    "class_bits": 64 if elf_class == 2 else 32,
+                    "byte_order": "little" if data == 1 else "big",
+                    "machine": machine,
+                })
                 self.assertIsNone(elf_architecture(ident + header[:-1]))
                 self.assertIsNone(elf_architecture(ident + bytes(len(header))))
 

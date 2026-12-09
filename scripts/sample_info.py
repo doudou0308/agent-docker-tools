@@ -102,7 +102,7 @@ def identify_mime(stream):
     return mime_type or "application/octet-stream"
 
 
-def elf_architecture(prefix):
+def elf_header(prefix):
     if len(prefix) < 16 or prefix[:4] != b"\x7fELF" or prefix[6] != 1:
         return None
     elf_class, byte_order = prefix[4:6]
@@ -116,7 +116,13 @@ def elf_architecture(prefix):
     _, machine, version, _, _, _, _, header_size, *_ = header.unpack_from(prefix, 16)
     if version != 1 or header_size != 16 + header.size:
         return None
-    return ELF_ARCHITECTURES.get(machine)
+    return {"class_bits": {1: 32, 2: 64}[elf_class],
+            "byte_order": {1: "little", 2: "big"}[byte_order], "machine": machine}
+
+
+def elf_architecture(prefix):
+    header = elf_header(prefix)
+    return ELF_ARCHITECTURES.get(header["machine"]) if header else None
 
 
 def format_markdown(report):
