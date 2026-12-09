@@ -123,7 +123,9 @@ docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/an
 - `adt_list_reports` 按名称列出报告目录顶层的可见 JSON、JSONL、Markdown 和文本报告。若结果包含 `truncated: true`，将当前页最后一个文件名作为下一次调用的 `after`。
 - `adt_get` 读取指定报告的前 32 KiB。需要读取全部内容时，传入 `offset_bytes=0` 开始。续读时把返回的 `next_offset_bytes` 作为 `offset_bytes`，并传回同页给出的 `revision`。偏移为 `null` 时表示到达结尾。若报告已更新，服务会提示从偏移 0 重新读取。
 - `adt_status` 查询本机 Docker 中指定容器的运行状态和健康摘要。Docker 不可用时返回结构化错误。
-- `adt_capabilities` 返回预览限制以及本机是否有 Docker CLI 和 `file`。
+- `adt_capabilities` 返回预览字节数和列表条数的限制，以及本机是否有 Docker CLI 和 `file`。
+
+需要缩小单次工具结果时，给 `adt_list_reports` 传入 `limit`，给 `adt_get` 传入 `max_bytes`。报告预览的单页预算至少为 4 字节，足以读取一个完整的 UTF-8 字符。列表和报告都继续使用各自的分页参数。
 
 用 `--samples-dir`、`--reports-dir` 和 `--container` 覆盖默认值。样本和报告目录应由宿主机操作员控制。用 `--audit-log` 指定这两个目录之外的可写 JSONL 路径，可记录工具名、UTC 时间、耗时和成败。样本名和报告内容属于工具结果。
 
