@@ -23,6 +23,29 @@ class ToolboxTests(unittest.TestCase):
         catalog = json.loads(result.stdout.decode("ascii"))
         self.assertEqual(catalog[0]["purpose"], adt_tools.TOOLS[catalog[0]["id"]].purpose)
 
+    def test_cli_run_preserves_unicode_output_with_ascii_stdout(self):
+        script = """
+import importlib.util
+import sys
+from unittest.mock import AsyncMock
+spec = importlib.util.spec_from_file_location("adt_tools", sys.argv[1])
+toolbox = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = toolbox
+spec.loader.exec_module(toolbox)
+toolbox.adt_run_tool = AsyncMock(return_value={
+    "tool_id": "strings", "sample": "sample.txt", "output": chr(0x6837),
+    "exit_code": 0, "timed_out": False, "truncated": False,
+})
+sys.argv = [toolbox.__file__, "run", "strings", "sample.txt"]
+sys.exit(toolbox.main())
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script, adt_tools.__file__],
+            env={**os.environ, "PYTHONIOENCODING": "ascii"},
+            check=True, capture_output=True,
+        )
+        self.assertEqual(json.loads(result.stdout.decode("ascii"))["output"], "样")
+
     @unittest.skipUnless(importlib.util.find_spec("mcp"), "requires the MCP SDK")
     def test_stdio_discovery_and_dispatch_validation(self):
         from mcp import ClientSession, StdioServerParameters
