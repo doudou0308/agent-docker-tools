@@ -28,6 +28,7 @@ else:
 
 
 REPORT_LIMIT = 32768
+MIN_REPORT_BYTES = 4
 REPORT_LIST_LIMIT = 100
 REPORT_SUFFIXES = {".json", ".jsonl", ".md", ".txt"}
 ROOT = Path(__file__).resolve().parents[1]
@@ -113,13 +114,13 @@ def report_revision(stream):
     return hashlib.sha256(repr(fields).encode("ascii")).hexdigest()
 
 
-def read_report(root, path, offset=0, revision=None):
+def read_report(root, path, offset=0, revision=None, *, max_bytes=REPORT_LIMIT):
     with open_report(root, path) as stream:
         before = report_revision(stream)
         if revision is not None and revision != before:
             raise ValueError("report revision changed; restart at offset zero")
         stream.seek(offset)
-        data = stream.read(REPORT_LIMIT + 1)
+        data = stream.read(max_bytes + 1)
         if report_revision(stream) != before:
             raise ValueError("report changed during reading; retry from offset zero")
         return data, before
@@ -195,8 +196,11 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
     @server.tool(annotations=READ_ONLY)
     @record
     def adt_get(report: str, offset_bytes: int | None = None,
-                revision: str | None = None) -> dict[str, str | int | bool | None]:
+                revision: str | None = None,
+                max_bytes: int = REPORT_LIMIT) -> dict[str, str | int | bool | None]:
         """Read a local text report. Set offset_bytes=0 to start a paginated read."""
+        if not MIN_REPORT_BYTES <= max_bytes <= REPORT_LIMIT:
+            raise ValueError(f"max_bytes must be between {MIN_REPORT_BYTES} and {REPORT_LIMIT}")
         if offset_bytes is not None and not 0 <= offset_bytes <= sys.maxsize:
             raise ValueError("offset_bytes must be a non-negative file offset")
         if revision is not None and offset_bytes is None:
@@ -212,19 +216,21 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
         path = resolve_file(reports, report)
         validate_report_path(path.relative_to(reports))
         try:
-            data, current_revision = read_report(reports, path, offset_bytes or 0, revision)
+            data, current_revision = read_report(
+                reports, path, offset_bytes or 0, revision, max_bytes=max_bytes,
+            )
         except OSError as error:
             raise ValueError("report could not be read") from error
-        truncated = len(data) > REPORT_LIMIT
+        truncated = len(data) > max_bytes
         decoder = codecs.getincrementaldecoder("utf-8")("replace")
         result = {
             "report": report,
-            "text": decoder.decode(data[:REPORT_LIMIT], final=not truncated),
+            "text": decoder.decode(data[:max_bytes], final=not truncated),
             "truncated": truncated,
         }
         if offset_bytes is not None:
             pending, _ = decoder.getstate()
-            result["next_offset_bytes"] = offset_bytes + REPORT_LIMIT - len(pending) if truncated else None
+            result["next_offset_bytes"] = offset_bytes + max_bytes - len(pending) if truncated else None
             result["revision"] = current_revision
         return result
 

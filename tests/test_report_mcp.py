@@ -30,7 +30,7 @@ class ReportMcpTests(unittest.TestCase):
             reports.mkdir()
             nested = reports / "case"
             nested.mkdir()
-            (nested / "a.md").write_text("first", encoding="utf-8")
+            (nested / "a.md").write_text("xxx样!", encoding="utf-8")
             (nested / "b.txt").write_text("second", encoding="utf-8")
             (nested / ".hidden.txt").touch()
             audit = root / "audit.jsonl"
@@ -89,6 +89,19 @@ class ReportMcpTests(unittest.TestCase):
                         self.assertTrue(denied_limit.isError)
                     discovered = await client.call_tool("adt_get", {"report": "case/b.txt"})
                     self.assertEqual(discovered.structuredContent["text"], "second")
+                    small = (await client.call_tool(
+                        "adt_get", {"report": "case/a.md", "offset_bytes": 0, "max_bytes": 4},
+                    )).structuredContent
+                    self.assertEqual((small["text"], small["next_offset_bytes"]), ("xxx", 3))
+                    remainder = (await client.call_tool("adt_get", {
+                        "report": "case/a.md", "offset_bytes": 3, "max_bytes": 4, "revision": small["revision"],
+                    })).structuredContent
+                    self.assertEqual((remainder["text"], remainder["next_offset_bytes"]), ("样!", None))
+                    for maximum in (3, 32769):
+                        invalid_budget = await client.call_tool(
+                            "adt_get", {"report": "case/a.md", "max_bytes": maximum},
+                        )
+                        self.assertTrue(invalid_budget.isError)
                     invalid_directories = ["../reports", str(reports), ".hidden"]
                     if os.name != "nt":
                         invalid_directories.append("case-link")
