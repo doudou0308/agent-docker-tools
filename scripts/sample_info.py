@@ -137,6 +137,12 @@ def format_markdown(report):
         ("MIME type", report["mime_type"]),
         ("ELF architecture", report.get("architecture", "Unknown")),
     )
+    if elf := report.get("elf"):
+        fields += (
+            ("ELF class (bits)", elf["class_bits"]),
+            ("ELF byte order", elf["byte_order"]),
+            ("ELF machine", elf["machine"]),
+        )
     lines = ["# Sample report", "", "| Field | Value |", "| --- | --- |"]
     for label, value in fields:
         cell = re.sub(r"[^\w ./-]", lambda match: f"&#{ord(match[0])};", str(value))

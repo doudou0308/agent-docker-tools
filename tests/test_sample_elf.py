@@ -6,10 +6,19 @@ import sys
 import tempfile
 import unittest
 
-from scripts.sample_info import ELF_ARCHITECTURES, elf_architecture, elf_header
+from scripts.sample_info import ELF_ARCHITECTURES, elf_architecture, elf_header, format_markdown
 
 
 class ElfArchitectureTests(unittest.TestCase):
+    def test_markdown_renders_details_when_present(self):
+        result = format_markdown({
+            "name": "fixture", "size_bytes": 52, "sha256": "digest", "mime_type": "application/x-executable",
+            "elf": {"class_bits": 32, "byte_order": "big", "machine": 20}, "architecture": "powerpc",
+        })
+        self.assertIn("| ELF class (bits) | 32 |", result)
+        self.assertIn("| ELF byte order | big |", result)
+        self.assertIn("| ELF machine | 20 |", result)
+
     def test_cli_opt_in_reports_an_unknown_machine_without_mime_detection(self):
         ident = b"\x7fELF" + bytes([2, 1, 1]) + bytes(9)
         header = struct.pack("<HHIQQQIHHHHHH", 2, 65535, 1, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0)
