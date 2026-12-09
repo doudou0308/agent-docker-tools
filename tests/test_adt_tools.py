@@ -1,5 +1,6 @@
 import asyncio
 import importlib.util
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -13,6 +14,15 @@ import adt_tools
 
 
 class ToolboxTests(unittest.TestCase):
+    def test_cli_list_preserves_localized_text_with_ascii_stdout(self):
+        result = subprocess.run(
+            [sys.executable, adt_tools.__file__, "list"],
+            env={**os.environ, "PYTHONIOENCODING": "ascii"},
+            check=True, capture_output=True,
+        )
+        catalog = json.loads(result.stdout.decode("ascii"))
+        self.assertEqual(catalog[0]["purpose"], adt_tools.TOOLS[catalog[0]["id"]].purpose)
+
     @unittest.skipUnless(importlib.util.find_spec("mcp"), "requires the MCP SDK")
     def test_stdio_discovery_and_dispatch_validation(self):
         from mcp import ClientSession, StdioServerParameters
