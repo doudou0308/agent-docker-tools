@@ -49,6 +49,48 @@ batch = [json.loads(line) for line in batch_path.read_text().splitlines()]
 assert batch == sorted(reports, key=lambda report: report["name"]), batch
 PY
 
+unique_samples=$(mktemp -d samples/offline-unique.XXXXXXXX)
+cleanup_unique() {
+    rm -f -- "$unique_samples/first.txt" "$unique_samples/last.txt" "$unique_samples/other.elf" "$unique_samples/middle.pipe"
+    rmdir -- "$unique_samples"
+}
+trap cleanup_unique EXIT
+cp samples/offline-fixtures/offline-text.txt "$unique_samples/first.txt"
+cp samples/offline-fixtures/offline-text.txt "$unique_samples/last.txt"
+cp samples/offline-fixtures/offline-elf "$unique_samples/other.elf"
+"${compose[@]}" "${runner[@]}" --batch --identify --unique "/$unique_samples" --output /reports/unique.jsonl
+
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+reports = Path("ctf-solutions")
+text = json.loads((reports / "offline-text.json").read_text())
+elf = json.loads((reports / "offline-elf.json").read_text())
+groups = [json.loads(line) for line in (reports / "unique.jsonl").read_text().splitlines()]
+assert groups == [
+    {**text, "name": "first.txt", "duplicates": ["last.txt"]},
+    {**elf, "name": "other.elf", "duplicates": []},
+], groups
+PY
+
+mkfifo "$unique_samples/middle.pipe"
+status=0
+"${compose[@]}" "${runner[@]}" --batch --identify --unique "/$unique_samples" --output /reports/partial.jsonl || status=$?
+test "$status" -eq 1
+
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+reports = Path("ctf-solutions")
+groups = [json.loads(line) for line in (reports / "unique.jsonl").read_text().splitlines()]
+partial = [json.loads(line) for line in (reports / "partial.jsonl").read_text().splitlines()]
+assert [item["name"] for item in partial] == ["first.txt", "middle.pipe", "other.elf"], partial
+assert "regular file" in partial[1]["error"], partial
+assert partial[0::2] == groups, partial
+PY
+
 "${compose[@]}" run --rm -T --user "$(id -u):$(id -g)" --entrypoint python3 offline - <<'PY'
 from pathlib import Path
 
