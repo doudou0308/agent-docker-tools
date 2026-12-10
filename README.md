@@ -68,7 +68,7 @@ cat ctf-solutions/hello.json
 
 ### 直接调用容器工具
 
-从 [DSH 注册示例](agent-work/dsh-registration.yml) 加载 `adt-toolbox`。Agent 调用 `adt_list_tools` 查用途，再用 `adt_run_tool` 指定工具 ID 和样本相对路径，直接取得原生命令输出。例如，`{"tool_id":"elf_header","sample":"demo.elf"}` 会调用容器里的 `readelf`。工具索引、返回字段及 Windows 连接 Kali 的配置见 [Agent 工作区说明](agent-work/CLAUDE.md#按用途调用容器工具)。
+从 [DSH 注册示例](agent-work/dsh-registration.yml) 加载 `adt-toolbox`。Agent 调用 `adt_list_tools` 查用途，再用 `adt_run_tool` 指定工具 ID 和样本相对路径，直接取得原生命令输出。例如，`{"tool_id":"elf_header","sample":"demo.elf"}` 会调用容器里的 `readelf`。工具索引、返回字段及 Windows 连接 Kali 的配置见 [Agent 工作区说明](agent-work/README.md#按用途调用容器工具)。
 
 `adt_run_tool` 的结构化结果包含合并后的标准输出和错误输出（`output`）、退出码（`exit_code`）、超时（`timed_out`）和截断状态（`truncated`）。单次调用限时 15 秒，输出预览最多 32 KiB。样本路径以 Docker 宿主机的 `samples/` 为起点。
 
@@ -84,7 +84,7 @@ cat ctf-solutions/hello.json
 ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 ~~~
 
-从 Trae 使用时，可以同时打开 [工作区说明](agent-work/CLAUDE.md)和独立维护的 [ctf-wiki](https://github.com/doudou0308/ctf-wiki)。
+使用 IDE 时，可以同时打开 [工作区说明](agent-work/README.md)和独立维护的 [ctf-wiki](https://github.com/doudou0308/ctf-wiki)。
 
 ### 样本报告 MCP（stdio）
 
