@@ -52,7 +52,7 @@ def package(output: Path) -> str:
     ).encode("ascii")
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=output.parent, prefix=f".{output.name}.", delete=False) as handle:
+    with NamedTemporaryFile(dir=output.parent, prefix=".adt-core-", delete=False) as handle:
         temporary = Path(handle.name)
     try:
         with ZipFile(temporary, "w") as archive:
