@@ -56,6 +56,27 @@ def check_analysis(workspace, client):
         raise RuntimeError(f"Unexpected decompiled output: {result}")
 
 
+def wait_for_rest(server, client, startup_seconds):
+    deadline = time.monotonic() + startup_seconds
+    last_error = None
+    while (status := server.poll()) is None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            with client.open("http://127.0.0.1:8089/check_connection", timeout=min(2, remaining)):
+                return
+        except (URLError, TimeoutError) as error:
+            last_error = error
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(1, remaining))
+    if status is not None:
+        raise RuntimeError(f"Ghidra entrypoint exited before readiness with status {status}.")
+    detail = f" Last probe error: {last_error}" if last_error is not None else ""
+    raise RuntimeError(f"Ghidra REST did not start within {startup_seconds:g}s.{detail}")
+
+
 def main():
     if os.environ.get("ADT_IN_CONTAINER") != "1":
         raise RuntimeError("Run this script in a disposable core container.")
@@ -68,15 +89,7 @@ def main():
         env = dict(os.environ, GHIDRA_MCP_FILE_ROOT=directory)
         server = subprocess.Popen(["/opt/entrypoint.sh"], env=env)
         try:
-            deadline = time.monotonic() + startup_seconds
-            while server.poll() is None and time.monotonic() < deadline:
-                try:
-                    with client.open("http://127.0.0.1:8089/check_connection", timeout=2):
-                        break
-                except URLError:
-                    time.sleep(1)
-            else:
-                raise RuntimeError("Ghidra REST did not start within the startup budget.")
+            wait_for_rest(server, client, startup_seconds)
             check_analysis(Path(directory), client)
         finally:
             if server.poll() is None:

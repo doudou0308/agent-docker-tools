@@ -191,13 +191,13 @@ def main():
         server.run(transport="stdio")
         return 0
     if args.action == "list":
-        print(json.dumps(adt_list_tools(), ensure_ascii=False, indent=2))
+        print(json.dumps(adt_list_tools(), indent=2))
         return 0
     try:
         result = asyncio.run(adt_run_tool(args.tool_id, args.sample))
     except (ValueError, OSError) as error:
         parser.exit(2, f"{error}\n")
-    print(json.dumps(result, ensure_ascii=False))
+    print(json.dumps(result))
     return 1 if result["exit_code"] or result["timed_out"] or result["truncated"] else 0
 
 

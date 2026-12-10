@@ -43,6 +43,8 @@ python3 scripts/sample_info.py --format markdown --output ctf-solutions/hello.md
 
 MIME 识别需要系统提供 `file` 命令，脚本只读取样本字节。只需要文件名、大小和哈希时，运行 `python3 scripts/sample_info.py samples/hello.txt` 即可，依赖仅为 Python 3。省略 `--output` 时报告写入标准输出。
 
+需要 ELF 的位数、字节序或原始机器编号时，可加 `--elf-details`，也可和 `--batch` 一起用。JSON 报告中的细节写在 `elf` 字段里，可以单独使用这项功能，无需安装 `file`。
+
 用 `--batch` 检查一个目录，按文件名排序输出 JSON Lines 清单。子目录和符号链接会跳过。遇到无法读取的条目时，清单保留该条目的 `error` 和其他文件的报告，命令返回 1。通过 `--output` 写文件时，输出位置应在样本目录外。
 
 ~~~sh
@@ -181,5 +183,7 @@ ADT_MEM_LIMIT=1500m
 镜像使用按内容摘要固定的 [Debian 13 官方基础镜像](https://github.com/debuerreotype/docker-debian-artifacts)、[Ghidra 12.1.4](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.1.4_build)和 [GhidraMCP 7.0.0](https://github.com/bethington/ghidra-mcp/releases/tag/v7.0.0)。发行包中的许可证和声明随镜像保留，系统包和 Python 包的许可信息随各自安装目录提供。镜像通过 `Dockerfile` 构建，构建上下文的允许文件见 `.dockerignore`。
 
 ## 打包核心版源码
+
+从发行页下载 ZIP 后，可以在仓库检出目录运行 `python scripts/package_core.py dist/agent-docker-tools-core.zip --verify <SHA256>`。将路径替换为实际下载的 ZIP，将 `<SHA256>` 替换为同批发布的校验值。校验失败时命令返回非零退出码。
 
 运行 `python3 scripts/package_core.py dist/agent-docker-tools-core.zip` 生成核心版源码 ZIP 和校验值。解压后可直接在包内使用 `docker compose`。仓库和新 ZIP 的显式配置名统一为 `docker-compose.yml`，ZIP 同时提供内容一致的 `compose.yml` 兼容旧命令。若 Compose 提示找到两份配置，可用 `-f docker-compose.yml` 明确选择。构建说明和依赖许可清单见 [核心版说明](docs/core-release.md)。

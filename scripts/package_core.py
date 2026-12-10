@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import re
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -39,6 +40,14 @@ FILES = {
 }
 
 
+def hash_archive(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def package(output: Path) -> str:
     contents = {
         destination: (ROOT / source).read_bytes().replace(b"\r\n", b"\n")
@@ -62,7 +71,7 @@ def package(output: Path) -> str:
                 mode = 0o755 if content.startswith(b"#!") else 0o644
                 entry.external_attr = (0o100000 | mode) << 16
                 archive.writestr(entry, content, compress_type=ZIP_DEFLATED, compresslevel=9)
-        checksum = hashlib.sha256(temporary.read_bytes()).hexdigest()
+        checksum = hash_archive(temporary)
         os.replace(temporary, output)
     finally:
         temporary.unlink(missing_ok=True)
@@ -71,8 +80,19 @@ def package(output: Path) -> str:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path, help="path to the source ZIP")
+    parser.add_argument("archive", type=Path, help="path to the source ZIP")
+    parser.add_argument("--verify", metavar="SHA256", help="check an existing ZIP against a release checksum")
     args = parser.parse_args()
-    if args.output.suffix.lower() != ".zip":
-        parser.error("output must have a .zip extension")
-    print(f"{package(args.output)}  {args.output.name}")
+    if args.archive.suffix.lower() != ".zip":
+        parser.error("archive must have a .zip extension")
+    try:
+        if args.verify is None:
+            print(f"{package(args.archive)}  {args.archive.name}")
+        else:
+            if not re.fullmatch(r"[0-9a-fA-F]{64}", args.verify):
+                parser.error("--verify expects a 64-character hexadecimal SHA-256")
+            if hash_archive(args.archive) != args.verify.lower():
+                parser.exit(1, f"{args.archive.name}: SHA-256 mismatch\n")
+            print(f"{args.archive.name}: OK")
+    except OSError as error:
+        parser.exit(1, f"{error}\n")
