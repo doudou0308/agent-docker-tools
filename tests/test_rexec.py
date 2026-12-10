@@ -218,6 +218,12 @@ class RexecTests(unittest.TestCase):
     @patch("scripts.rexec.subprocess.run")
     def test_copy_protects_literal_local_paths(self, execute):
         execute.return_value = subprocess.CompletedProcess([], 0, "", "")
+        rexec.cp_to("-")
+        self.assertEqual(execute.call_args.args[0],
+                         ["docker", "cp", "--", "./-", f"{rexec.CONTAINER}:/root/-"])
+        rexec.cp_from("/root/report.txt", "-")
+        self.assertEqual(execute.call_args.args[0],
+                         ["docker", "cp", "--", f"{rexec.CONTAINER}:/root/report.txt", "./-"])
         rexec.cp_to("--some-file")
         self.assertEqual(execute.call_args.args[0],
                          ["docker", "cp", "--", "--some-file", f"{rexec.CONTAINER}:/root/--some-file"])
