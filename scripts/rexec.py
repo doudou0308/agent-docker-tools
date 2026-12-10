@@ -172,6 +172,8 @@ def _copy_from(container_path: str, local_dir: str):
 
 
 def _local_cp_path(path: str) -> str:
+    if path == "-":
+        return "./-"  # Docker otherwise treats this as an archive stream.
     # Docker treats relative paths with a colon as container:path.
     if ":" in path and not os.path.isabs(path) and not os.path.splitdrive(path)[0]:
         return f"./{path}"
