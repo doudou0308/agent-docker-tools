@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -161,6 +163,22 @@ class SampleReportTests(unittest.TestCase):
         self.assertIn("| MIME type | text/plain |", contents)
         self.assertIn("| ELF architecture | Unknown |", contents)
         self.assertEqual(len(contents.splitlines()), 9)
+
+    def test_markdown_preserves_filename_on_utf8_and_ascii_stdout(self):
+        report = format_markdown({
+            "name": "样.txt",
+            "size_bytes": 3,
+            "sha256": "digest",
+            "mime_type": "text/plain",
+        })
+        for encoding, filename in (("utf-8", "样.txt"), ("ascii", "&#26679;.txt")):
+            with self.subTest(encoding=encoding):
+                result = io.BytesIO()
+                with io.TextIOWrapper(result, encoding=encoding) as stdout, redirect_stdout(stdout):
+                    write_report(None, [report])
+                    stdout.flush()
+                    output = result.getvalue().decode(encoding)
+                self.assertIn(f"| Name | {filename} |", output)
 
     def test_failed_output_does_not_touch_existing_report_or_sample(self):
         with tempfile.TemporaryDirectory() as directory:

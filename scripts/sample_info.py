@@ -9,6 +9,7 @@ import re
 import stat
 import struct
 import subprocess
+import sys
 from tempfile import NamedTemporaryFile
 
 
@@ -145,7 +146,11 @@ def ensure_distinct_output(output, sample):
 def write_report(output, lines):
     if output is None:
         for line in lines:
-            print(line)
+            try:
+                print(line)
+            except UnicodeEncodeError:
+                encoding = sys.stdout.encoding
+                print(line.encode(encoding, "xmlcharrefreplace").decode(encoding))
         return
     stream = NamedTemporaryFile(mode="w", encoding="utf-8", errors="backslashreplace", newline="\n",
                                 dir=output.parent, prefix=".adt-report-", delete=False)
