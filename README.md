@@ -182,4 +182,6 @@ ADT_MEM_LIMIT=1500m
 
 ## 打包核心版源码
 
+从发行页下载 ZIP 后，可以在仓库检出目录运行 `python scripts/package_core.py dist/agent-docker-tools-core.zip --verify <SHA256>`。将路径替换为实际下载的 ZIP，将 `<SHA256>` 替换为同批发布的校验值。校验失败时命令返回非零退出码。
+
 运行 `python3 scripts/package_core.py dist/agent-docker-tools-core.zip` 生成核心版源码 ZIP 和校验值。解压后可直接在包内使用 `docker compose`。仓库和新 ZIP 的显式配置名统一为 `docker-compose.yml`，ZIP 同时提供内容一致的 `compose.yml` 兼容旧命令。若 Compose 提示找到两份配置，可用 `-f docker-compose.yml` 明确选择。构建说明和依赖许可清单见 [核心版说明](docs/core-release.md)。
