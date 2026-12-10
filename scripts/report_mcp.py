@@ -28,6 +28,7 @@ else:
 
 
 REPORT_LIMIT = 32768
+MIN_REPORT_BYTES = 4
 REPORT_LIST_LIMIT = 100
 REPORT_SUFFIXES = {".json", ".jsonl", ".md", ".txt"}
 ROOT = Path(__file__).resolve().parents[1]
@@ -113,13 +114,13 @@ def report_revision(stream):
     return hashlib.sha256(repr(fields).encode("ascii")).hexdigest()
 
 
-def read_report(root, path, offset=0, revision=None):
+def read_report(root, path, offset=0, revision=None, *, max_bytes=REPORT_LIMIT):
     with open_report(root, path) as stream:
         before = report_revision(stream)
         if revision is not None and revision != before:
             raise ValueError("report revision changed; restart at offset zero")
         stream.seek(offset)
-        data = stream.read(REPORT_LIMIT + 1)
+        data = stream.read(max_bytes + 1)
         if report_revision(stream) != before:
             raise ValueError("report changed during reading; retry from offset zero")
         return data, before
@@ -171,12 +172,15 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
 
     @server.tool(annotations=READ_ONLY)
     @record
-    def adt_list_reports(after: str = "", directory: str = "") -> dict[str, list[str] | bool]:
+    def adt_list_reports(after: str = "", directory: str = "",
+                         limit: int = REPORT_LIST_LIMIT) -> dict[str, list[str] | bool]:
         """List visible text reports at the report root or inside a named subdirectory.
 
         Paths are relative to the report root and sorted by name. For the next
         page, pass the same directory and the last returned path as after.
         """
+        if not 1 <= limit <= REPORT_LIST_LIMIT:
+            raise ValueError(f"limit must be between 1 and {REPORT_LIST_LIMIT}")
         try:
             with scan_report_directory(reports, directory) as (relative, entries):
                 paths = ((relative / entry.name).as_posix() for entry in entries
@@ -184,16 +188,19 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
                     and Path(entry.name).suffix.lower() in REPORT_SUFFIXES
                     and entry.is_file(follow_symlinks=False)
                 )
-                names = nsmallest(REPORT_LIST_LIMIT + 1, (path for path in paths if path > after))
+                names = nsmallest(limit + 1, (path for path in paths if path > after))
         except OSError as error:
             raise ValueError("reports directory could not be listed") from error
-        return {"reports": names[:REPORT_LIST_LIMIT], "truncated": len(names) > REPORT_LIST_LIMIT}
+        return {"reports": names[:limit], "truncated": len(names) > limit}
 
     @server.tool(annotations=READ_ONLY)
     @record
     def adt_get(report: str, offset_bytes: int | None = None,
-                revision: str | None = None) -> dict[str, str | int | bool | None]:
+                revision: str | None = None,
+                max_bytes: int = REPORT_LIMIT) -> dict[str, str | int | bool | None]:
         """Read a local text report. Set offset_bytes=0 to start a paginated read."""
+        if not MIN_REPORT_BYTES <= max_bytes <= REPORT_LIMIT:
+            raise ValueError(f"max_bytes must be between {MIN_REPORT_BYTES} and {REPORT_LIMIT}")
         if offset_bytes is not None and not 0 <= offset_bytes <= sys.maxsize:
             raise ValueError("offset_bytes must be a non-negative file offset")
         if revision is not None and offset_bytes is None:
@@ -209,19 +216,21 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
         path = resolve_file(reports, report)
         validate_report_path(path.relative_to(reports))
         try:
-            data, current_revision = read_report(reports, path, offset_bytes or 0, revision)
+            data, current_revision = read_report(
+                reports, path, offset_bytes or 0, revision, max_bytes=max_bytes,
+            )
         except OSError as error:
             raise ValueError("report could not be read") from error
-        truncated = len(data) > REPORT_LIMIT
+        truncated = len(data) > max_bytes
         decoder = codecs.getincrementaldecoder("utf-8")("replace")
         result = {
             "report": report,
-            "text": decoder.decode(data[:REPORT_LIMIT], final=not truncated),
+            "text": decoder.decode(data[:max_bytes], final=not truncated),
             "truncated": truncated,
         }
         if offset_bytes is not None:
             pending, _ = decoder.getstate()
-            result["next_offset_bytes"] = offset_bytes + REPORT_LIMIT - len(pending) if truncated else None
+            result["next_offset_bytes"] = offset_bytes + max_bytes - len(pending) if truncated else None
             result["revision"] = current_revision
         return result
 
@@ -251,9 +260,11 @@ def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
     @server.tool(annotations=READ_ONLY)
     @record
     def adt_capabilities() -> dict[str, str | int | bool]:
-        """Describe the local report limits and optional dependencies."""
+        """Describe the local report listing and preview limits and optional dependencies."""
         return {
             "report_preview_bytes": REPORT_LIMIT,
+            "report_min_preview_bytes": MIN_REPORT_BYTES,
+            "report_list_max_entries": REPORT_LIST_LIMIT,
             "docker_cli_available": shutil.which("docker") is not None,
             "mime_detection_available": shutil.which("file") is not None,
             "transport": "stdio",
