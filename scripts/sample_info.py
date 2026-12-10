@@ -148,7 +148,7 @@ def write_report(output, lines):
             print(line)
         return
     stream = NamedTemporaryFile(mode="w", encoding="utf-8", errors="backslashreplace", newline="\n",
-                                dir=output.parent, prefix=f".{output.name}.", delete=False)
+                                dir=output.parent, prefix=".adt-report-", delete=False)
     temporary = Path(stream.name)
     try:
         with stream:
