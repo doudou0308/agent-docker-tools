@@ -81,6 +81,22 @@ class RexecTests(unittest.TestCase):
         execute.assert_not_called()
 
     @patch("subprocess.run")
+    def test_cli_preserves_exit_status_when_pipe_cannot_encode_output(self, execute):
+        execute.side_effect = completed("样\n".encode(), "é\n".encode(), status=7)
+        output, error = io.BytesIO(), io.BytesIO()
+        with io.TextIOWrapper(output, encoding="ascii", newline="\n") as stdout, \
+             io.TextIOWrapper(error, encoding="ascii", newline="\n") as stderr, \
+             patch.object(sys, "argv", [rexec.__file__, "sh", "sample"]), \
+             contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as exited:
+                runpy.run_path(rexec.__file__, run_name="__main__")
+            self.assertEqual(exited.exception.code, 7)
+            stdout.flush()
+            stderr.flush()
+            self.assertEqual(output.getvalue(), b"\\u6837\n")
+            self.assertEqual(error.getvalue(), b"\\xe9\n")
+
+    @patch("subprocess.run")
     def test_cli_translates_signal_exit_to_shell_status(self, execute):
         execute.return_value = subprocess.CompletedProcess([], -15, "", "")
         for mode in ("sh", "cp_from"):

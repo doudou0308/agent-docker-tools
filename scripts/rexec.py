@@ -194,6 +194,14 @@ def run_script(script_path: str) -> str:
     return sh(f"python3 /root/scripts/{script}")
 
 
+def _write_cli(stream, message):
+    try:
+        stream.write(message)
+    except UnicodeEncodeError:
+        encoding = stream.encoding
+        stream.write(message.encode(encoding, "backslashreplace").decode(encoding))
+
+
 # CLI 入口
 if __name__ == "__main__":
     usage = (
@@ -213,15 +221,15 @@ if __name__ == "__main__":
         try:
             result = run(" ".join(sys.argv[2:]))
         except subprocess.TimeoutExpired as exc:
-            sys.stdout.write(exc.stdout or "")
-            sys.stderr.write(exc.stderr or "")
+            _write_cli(sys.stdout, exc.stdout or "")
+            _write_cli(sys.stderr, exc.stderr or "")
             print(f"[rexec] TIMEOUT: command exceeded {exc.timeout:g}s", file=sys.stderr)
             sys.exit(124)
         except (OSError, ValueError) as exc:
-            print(f"[rexec] ERROR: {exc}", file=sys.stderr)
+            _write_cli(sys.stderr, f"[rexec] ERROR: {exc}\n")
             sys.exit(1)
-        sys.stdout.write(result.stdout)
-        sys.stderr.write(result.stderr)
+        _write_cli(sys.stdout, result.stdout)
+        _write_cli(sys.stderr, result.stderr)
         sys.exit(_exit_status(result.returncode))
     if mode in ("cp_to", "cp_from"):
         if len(sys.argv) > 4:
@@ -230,5 +238,5 @@ if __name__ == "__main__":
         copy, default_dest = (_copy_to, WORK_DIR) if mode == "cp_to" else (_copy_from, ".")
         dest = sys.argv[3] if len(sys.argv) > 3 else default_dest
         status, message = copy(sys.argv[2], dest)
-        print(message, file=sys.stderr if status else sys.stdout)
+        _write_cli(sys.stderr if status else sys.stdout, message + "\n")
         sys.exit(status)
