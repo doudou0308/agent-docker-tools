@@ -15,6 +15,15 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sample_info.py"
 
 
 class SampleReportTests(unittest.TestCase):
+    def test_atomic_write_accepts_long_report_filename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / ("r" * 247 + ".json")
+            output.write_bytes(b"previous\n")
+            write_report(output, ['{"status": "updated"}'])
+            self.assertEqual(output.read_bytes(), b'{"status": "updated"}\n')
+            self.assertEqual(list(root.iterdir()), [output])
+
     def test_unique_batch_reuses_only_successful_mime_probes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -70,3 +70,12 @@ class CorePackageTests(unittest.TestCase):
             second = Path(directory) / "second.zip"
             self.assertEqual(package(first), package(second))
             self.assertEqual(first.read_bytes(), second.read_bytes())
+
+    def test_archive_can_replace_an_output_with_a_long_filename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / ("z" * 248 + ".zip")
+            output.write_bytes(b"previous archive")
+            checksum = package(output)
+            self.assertEqual(checksum, hashlib.sha256(output.read_bytes()).hexdigest())
+            self.assertEqual(list(root.iterdir()), [output])
