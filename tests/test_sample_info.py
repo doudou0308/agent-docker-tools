@@ -52,6 +52,41 @@ class SampleInfoTests(unittest.TestCase):
                         "sha256": hashlib.sha256(data).hexdigest(),
                     })
 
+    def test_batch_patterns_filter_before_grouping(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("0.tmp", "upper.TXT", "a.txt", "b.csv", "draft.txt", "x.csv"):
+                (root / name).write_bytes(b"abc")
+            command = [sys.executable, SCRIPT, "--batch", "--unique", root]
+            output = subprocess.check_output(command + [
+                "--include", "*.txt", "--include", "*.csv",
+                "--exclude", "draft*", "--exclude", "x*",
+            ])
+            row = json.loads(output)
+            self.assertEqual((row["name"], row["duplicates"]), ("a.txt", ["b.csv"]))
+            self.assertEqual(subprocess.check_output(command + ["--exclude", "*"]), b"")
+
+    def test_expected_sha256_reports_observed_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sample = Path(directory) / "sample"
+            sample.write_bytes(b"abc")
+            digest = hashlib.sha256(b"abc").hexdigest()
+            command = [sys.executable, SCRIPT, sample, "--expect-sha256"]
+            report = subprocess.check_output(command + [digest.upper()])
+            self.assertEqual(json.loads(report)["sha256"], digest)
+            mismatch = subprocess.run(command + ["0" * 64], capture_output=True)
+            self.assertEqual(mismatch.returncode, 1)
+            self.assertEqual(mismatch.stdout, report)
+            self.assertIn(digest.encode(), mismatch.stderr)
+
+    def test_rejects_invalid_filter_and_digest_arguments(self):
+        for flags in (["--exclude", "*"], ["--include", "*"], ["--expect-sha256", "short"],
+                      ["--batch", "--expect-sha256", "f" * 64]):
+            with self.subTest(flags=flags):
+                result = subprocess.run([sys.executable, SCRIPT, "missing", *flags], capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b"")
+
     def test_missing_file(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run([sys.executable, SCRIPT, Path(directory) / "missing"],

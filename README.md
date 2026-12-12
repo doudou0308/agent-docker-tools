@@ -53,6 +53,18 @@ python3 scripts/sample_info.py --batch --identify --output ctf-solutions/samples
 
 加上 `--unique` 可按 SHA-256 合并重复文件。每组以排序后的第一个成功读取的文件为代表，其他文件名列在 `duplicates` 中。每个文件仍会计算哈希。与 `--identify` 一起使用时，同一哈希复用已成功的 MIME 检测结果。读取失败的文件仍保留各自的错误记录。离线容器同样接受 `--batch --unique`。
 
+批量检查时可以按文件名筛选。重复使用 `--include` 可匹配多个模式，`--exclude` 优先排除命中的文件。模式区分大小写，仅匹配顶层文件名。用引号包住模式，避免 shell 提前展开。筛选发生在读取文件和按哈希去重之前，未匹配到文件时输出空清单。
+
+~~~sh
+python3 scripts/sample_info.py --batch --include '*.json' --include '*.txt' --exclude 'draft-*' samples
+~~~
+
+单文件报告支持用 `--expect-sha256` 核对已有的 SHA-256。下例校验快速入门创建的文本文件。校验其他文件时请使用对应的已知摘要。匹配时退出码为 0，摘要不匹配时仍输出实测报告，并在标准错误中给出差异，退出码为 1。该选项和筛选选项都可用于离线镜像。
+
+~~~sh
+python3 scripts/sample_info.py --expect-sha256 f0e4a637f12c6ebd053ec6630409bab54f5409e1a634905c1efe3645aab9f808 samples/hello.txt
+~~~
+
 ## 离线检查
 
 离线镜像只安装 Python 和 `file`，首次构建时需要访问基础镜像与 Debian 包源。运行时容器使用独立的无网络模式，样本和脚本目录只读，报告写到 `ctf-solutions/`。下例在 Linux 上以宿主机用户身份写报告，容器在命令结束后由 Compose 清理。
