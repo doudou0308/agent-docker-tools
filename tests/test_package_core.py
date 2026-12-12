@@ -55,6 +55,7 @@ class CorePackageTests(unittest.TestCase):
             "samples/.gitkeep",
             "scripts/rexec.py",
             "scripts/report_mcp.py",
+            "scripts/sample_bundle.py",
             "scripts/sample_info.py",
         }
         known_notice_hashes = {

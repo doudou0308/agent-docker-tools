@@ -75,6 +75,23 @@ python3 scripts/compare_manifests.py ctf-solutions/before.jsonl ctf-solutions/af
 
 JSON 中的 `added` 和 `removed` 列出文件名，`changed` 列出同名文件变更前后的摘要。重命名会显示为一次移除和一次新增。默认比较成功返回 0，加上 `--check` 后有差异返回 1。清单含错误记录、文件名重复或输入无效时返回 2，并保留原有输出文件。
 
+## 离线交付和还原样本
+
+在宿主机从仓库根目录运行。发送方把目录中的常规文件、子目录和空目录打成 ZIP，并记录命令输出的一行 SHA-256。通过可信渠道将摘要交给接收方。打包期间应暂停对源目录的写入。
+
+~~~sh
+python3 scripts/sample_bundle.py pack samples samples.zip
+~~~
+
+接收方将 `EXPECTED_SHA256` 设为收到的摘要。在没有原始目录和 Docker 的机器上即可校验包或还原。还原命令自带校验，目标目录必须尚不存在。
+
+~~~sh
+python3 scripts/sample_bundle.py verify samples.zip --sha256 "$EXPECTED_SHA256"
+python3 scripts/sample_bundle.py restore samples.zip restored-samples --sha256 "$EXPECTED_SHA256"
+~~~
+
+还原保留文件名、目录结构和文件字节。脚本使用无压缩 ZIP，仅接收此打包方式支持的条目；权限、时间戳和可执行位不随包迁移。链接、设备文件以及 Windows 和 Linux 之间存在歧义的文件名会导致命令失败。校验失败或条目损坏时不会发布还原目录。长任务需预留临时空间：打包时最多同时存放两份包，还原时需容纳包副本和还原文件。
+
 ## 离线检查
 
 离线镜像只安装 Python 和 `file`，首次构建时需要访问基础镜像与 Debian 包源。运行时容器使用独立的无网络模式，样本和脚本目录只读，报告写到 `ctf-solutions/`。下例在 Linux 上以宿主机用户身份写报告，容器在命令结束后由 Compose 清理。

@@ -37,6 +37,7 @@ FILES = {
     "scripts/analysis_smoke.py": "scripts/analysis_smoke.py",
     "scripts/rexec.py": "scripts/rexec.py",
     "scripts/report_mcp.py": "scripts/report_mcp.py",
+    "scripts/sample_bundle.py": "scripts/sample_bundle.py",
     "scripts/sample_info.py": "scripts/sample_info.py",
 }
 
