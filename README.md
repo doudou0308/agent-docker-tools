@@ -11,6 +11,28 @@
 | 归档成员、JSON 顶层结构 | `archive_list`、`json_shape` | `bsdtar`、`jq` |
 | 容器自身的 GhidraMCP 端口是否在监听 | `ghidra_port` | `nmap` 检查 `127.0.0.1:8766` |
 
+## 功能截图
+
+下图展示在 PowerShell 中对演示文件实际运行命令的输出。这三个宿主机脚本可直接用 Python 运行。
+
+### 批量筛选与去重
+
+按文件名筛选样本，再按 SHA-256 合并内容相同的文件。重复文件名列在 `duplicates` 中。
+
+![批量清单筛选文本样本、排除草稿，并将同内容文件列入 duplicates](docs/screenshots/batch-filter.png)
+
+### 样本清单比较
+
+比较两份 JSON Lines 清单，列出新增、移除和内容变化的文件。内容变化会显示前后两个摘要。
+
+![样本清单比较结果，显示新增 notes.txt、移除 hello-copy.txt 以及 hello.txt 的摘要变化](docs/screenshots/manifest-comparison.png)
+
+### 样本目录打包与还原
+
+将样本目录打成 ZIP，用发送方提供的 SHA-256 校验后，还原文件和子目录。
+
+![打包并核验 ZIP 的 SHA-256，随后列出已还原的文件和子目录中的样本](docs/screenshots/bundle-restore.png)
+
 ## 近期更新
 
 - 离线交付样本目录。`sample_bundle.py` 可打包文件和子目录，用 SHA-256 核验 ZIP，再还原到新目录。 [PR #61](https://github.com/doudou0308/agent-docker-tools/pull/61)
