@@ -11,14 +11,14 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE_ROOT = "agent-docker-tools-core"
 FILES = {
-    ".claude/CLAUDE.md": ".claude/CLAUDE.md",
+    "docs/operations.md": "docs/operations.md",
     ".dockerignore": ".dockerignore",
     "Dockerfile": "Dockerfile",
     "Dockerfile.offline": "Dockerfile.offline",
     "LICENSE": "LICENSE",
     "README.md": "docs/core-release.md",
     "agent-work/.mcp.json": "agent-work/.mcp.json",
-    "agent-work/CLAUDE.md": "agent-work/CLAUDE.md",
+    "agent-work/README.md": "agent-work/README.md",
     "agent-work/dsh-registration.yml": "agent-work/dsh-registration.yml",
     "compose.hardened.yml": "compose.hardened.yml",
     "compose.offline.yml": "compose.offline.yml",

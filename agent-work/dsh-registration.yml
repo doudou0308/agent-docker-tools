@@ -9,7 +9,7 @@
         args:
           - "C:/path/to/agent-docker-tools/scripts/report_mcp.py"
 
-    # Docker CLI on the DSH machine. For a remote engine see CLAUDE.md.
+    # Docker CLI on the DSH machine. For a remote engine see README.md.
     - id: adt-toolbox-mcp
       name: "@deepseek-ai/dsh-mcp-client"
       config:
