@@ -65,6 +65,16 @@ python3 scripts/sample_info.py --batch --include '*.json' --include '*.txt' --ex
 python3 scripts/sample_info.py --expect-sha256 f0e4a637f12c6ebd053ec6630409bab54f5409e1a634905c1efe3645aab9f808 samples/hello.txt
 ~~~
 
+### 比较两次样本清单
+
+在更新样本前后分别运行 `sample_info.py --batch` 并保存清单，使用相同的筛选条件。在宿主机运行下面的命令即可按文件名和 SHA-256 比较，只需两份清单。普通清单和 `--unique` 去重清单可以混用。
+
+~~~sh
+python3 scripts/compare_manifests.py ctf-solutions/before.jsonl ctf-solutions/after.jsonl --output ctf-solutions/changes.json
+~~~
+
+JSON 中的 `added` 和 `removed` 列出文件名，`changed` 列出同名文件变更前后的摘要。重命名会显示为一次移除和一次新增。默认比较成功返回 0，加上 `--check` 后有差异返回 1。清单含错误记录、文件名重复或输入无效时返回 2，并保留原有输出文件。
+
 ## 离线检查
 
 离线镜像只安装 Python 和 `file`，首次构建时需要访问基础镜像与 Debian 包源。运行时容器使用独立的无网络模式，样本和脚本目录只读，报告写到 `ctf-solutions/`。下例在 Linux 上以宿主机用户身份写报告，容器在命令结束后由 Compose 清理。

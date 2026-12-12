@@ -33,6 +33,7 @@ FILES = {
     "docker/licenses/ghidra-mcp.LICENSE": "docker/licenses/ghidra-mcp.LICENSE",
     "docker/licenses/ghidra-mcp.NOTICE": "docker/licenses/ghidra-mcp.NOTICE",
     "docker/stop-children.sh": "docker/stop-children.sh",
+    "scripts/compare_manifests.py": "scripts/compare_manifests.py",
     "scripts/analysis_smoke.py": "scripts/analysis_smoke.py",
     "scripts/rexec.py": "scripts/rexec.py",
     "scripts/report_mcp.py": "scripts/report_mcp.py",

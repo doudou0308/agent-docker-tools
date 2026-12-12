@@ -41,6 +41,8 @@ python3 scripts/sample_info.py --identify samples/adt-example.txt
 python3 scripts/sample_info.py --format markdown --output ctf-solutions/adt-example.md samples/adt-example.txt
 ~~~
 
+已有两份批量清单时，在宿主机运行 `python3 scripts/compare_manifests.py before.jsonl after.jsonl` 可输出新增、移除和内容变化的文件。加上 `--check` 后，有差异返回 1，清单读取或校验失败返回 2。
+
 批量模式会输出按文件名排序的 JSON Lines 清单，跳过子目录和符号链接。某个文件读取失败时，输出含 `error` 的记录，继续检查其余文件，并在结束时返回 1。将清单写到样本目录之外。
 
 ~~~sh
