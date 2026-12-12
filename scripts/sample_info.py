@@ -1,6 +1,7 @@
 """Write a fingerprint and optional file identification for a local sample."""
 
 import argparse
+from fnmatch import fnmatchcase
 import hashlib
 import json
 import os
@@ -180,7 +181,8 @@ def write_report(output, lines):
         temporary.unlink(missing_ok=True)
 
 
-def report_directory(directory, output, *, identify, unique=False, elf_details=False):
+def report_directory(directory, output, *, identify, unique=False, elf_details=False,
+                     include=(), exclude=()):
     if output is not None:
         output_dir = output.parent.resolve()
         sample_dir = directory.resolve()
@@ -193,6 +195,10 @@ def report_directory(directory, output, *, identify, unique=False, elf_details=F
     def records():
         nonlocal failed
         for sample in samples:
+            if include and not any(fnmatchcase(sample.name, pattern) for pattern in include):
+                continue
+            if any(fnmatchcase(sample.name, pattern) for pattern in exclude):
+                continue
             try:
                 mode = sample.lstat().st_mode
                 if stat.S_ISDIR(mode) or stat.S_ISLNK(mode):
@@ -230,12 +236,24 @@ if __name__ == "__main__":
     parser.add_argument("--batch", action="store_true",
                         help="inspect a directory's immediate files and write one JSON record per line")
     parser.add_argument("--unique", action="store_true", help="group batch files by SHA-256")
+    parser.add_argument("--include", action="append", metavar="GLOB", default=[],
+                        help="include batch filenames matching any supplied case-sensitive pattern")
+    parser.add_argument("--exclude", action="append", metavar="GLOB", default=[],
+                        help="skip matching batch filenames even when included")
+    parser.add_argument("--expect-sha256", metavar="HEX", help="return 1 if the single file's SHA-256 differs")
     parser.add_argument("--identify", action="store_true", help="include a MIME type (requires file)")
     parser.add_argument("--elf-details", action="store_true", help="include class, byte order and machine for ELF files")
     parser.add_argument("--format", choices=("json", "markdown"), default="json",
                         help="report format (Markdown includes identification)")
     parser.add_argument("--output", type=Path, help="write the report to a file instead of stdout")
     args = parser.parse_args()
+    if (args.include or args.exclude) and not args.batch:
+        parser.error("--include and --exclude require --batch")
+    if args.expect_sha256 is not None:
+        if args.batch:
+            parser.error("--expect-sha256 requires a single file")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_sha256):
+            parser.error("--expect-sha256 requires 64 hexadecimal digits")
     if args.batch and args.format == "markdown":
         parser.error("--batch writes JSON Lines and cannot be used with Markdown")
     if args.unique and not args.batch:
@@ -244,6 +262,7 @@ if __name__ == "__main__":
         if args.batch:
             status = report_directory(
                 args.sample, args.output, identify=args.identify, unique=args.unique, elf_details=args.elf_details,
+                include=args.include, exclude=args.exclude,
             )
         else:
             if args.output is not None:
@@ -254,6 +273,9 @@ if __name__ == "__main__":
             contents = format_markdown(report) if args.format == "markdown" else json.dumps(report)
             write_report(args.output, (contents,))
             status = 0
+            if args.expect_sha256 is not None and report["sha256"] != args.expect_sha256.lower():
+                print(f"SHA-256 mismatch: expected {args.expect_sha256}, got {report['sha256']}", file=sys.stderr)
+                status = 1
     except OSError as error:
         parser.exit(1, f"{error}\n")
     parser.exit(status)
