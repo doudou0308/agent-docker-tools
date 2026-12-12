@@ -37,6 +37,7 @@ class CorePackageTests(unittest.TestCase):
             "agent-work/dsh-registration.yml",
             "compose.hardened.yml",
             "docker-compose.yml",
+            "scripts/compare_manifests.py",
             "scripts/analysis_smoke.py",
             "README.md",
             "agent-work/.mcp.json",
