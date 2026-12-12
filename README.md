@@ -11,6 +11,13 @@
 | 归档成员、JSON 顶层结构 | `archive_list`、`json_shape` | `bsdtar`、`jq` |
 | 容器自身的 GhidraMCP 端口是否在监听 | `ghidra_port` | `nmap` 检查 `127.0.0.1:8766` |
 
+## 近期更新
+
+- 离线交付样本目录。`sample_bundle.py` 可打包文件和子目录，用 SHA-256 核验 ZIP，再还原到新目录。 [PR #61](https://github.com/doudou0308/agent-docker-tools/pull/61)
+- 比较两次样本清单。`compare_manifests.py` 列出新增、移除和内容变更，支持普通清单和去重清单。 [PR #60](https://github.com/doudou0308/agent-docker-tools/pull/60)
+- 批量报告可用 `--include` 和 `--exclude` 按文件名筛选，单文件报告可用 `--expect-sha256` 校验摘要。 [PR #59](https://github.com/doudou0308/agent-docker-tools/pull/59)
+- 便携报告可选记录 ELF 位数、字节序和机器编号，改善了旧终端的 Markdown 输出。 [PR #45](https://github.com/doudou0308/agent-docker-tools/pull/45) · [PR #57](https://github.com/doudou0308/agent-docker-tools/pull/57)
+
 ## 从一个文本样本开始
 
 在装有 Docker Engine 和 Docker Compose 的 Linux amd64 主机上，从仓库根目录执行以下命令。Compose 会构建镜像、启动服务并等待健康检查通过。约 2 GiB 内存的主机可先使用[小内存配置](#小内存主机)。
