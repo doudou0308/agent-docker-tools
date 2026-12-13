@@ -1,0 +1,553 @@
+name: CTF isolation and core build
+
+on:
+  push:
+    branches: ['feat/**']
+    paths:
+      - '.github/workflows/ctf-check.yml'
+      - 'scripts/ctf_smoke.py'
+      - 'compose.ctf*.yml'
+      - 'Dockerfile'
+      - 'Dockerfile.ctf'
+      - '.dockerignore'
+      - 'docker/**'
+      - 'docker-compose.yml'
+      - 'scripts/sample_info.py'
+  pull_request:
+    paths:
+      - '.github/workflows/ctf-check.yml'
+      - 'scripts/ctf_smoke.py'
+      - 'compose.ctf*.yml'
+      - 'Dockerfile'
+      - 'Dockerfile.ctf'
+      - '.dockerignore'
+      - 'docker/**'
+      - 'docker-compose.yml'
+      - 'scripts/sample_info.py'
+  workflow_dispatch:
+    inputs:
+      size_metadata:
+        description: 'JSON from evidence/ctf-step7/step7b4-size-metadata.json'
+        required: false
+        type: string
+
+concurrency:
+  group: ctf-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - name: Validate the smoke script and isolated default
+        run: |
+          python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("scripts/ctf_smoke.py").read_text())'
+          ADT_CTF_NET=off bash docker/ctf/ctf-compose.sh config --format json |
+            python3 -c 'import json, sys; data = json.load(sys.stdin); assert data["networks"]["isolated"]["internal"] is True; assert set(data["services"]["agent"]["networks"]) == {"isolated"}'
+          ADT_CTF_NET=off python3 scripts/ctf_smoke.py --level cli --network-only
+
+      - name: Verify target bridge requirements
+        shell: bash
+        run: |
+          set -euo pipefail
+          private="adt-ci-internal-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          public="adt-ci-bridge-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          private_id=$(docker network create --internal "$private")
+          public_id=
+          trap 'docker network rm "$private_id" >/dev/null; if [[ -n $public_id ]]; then docker network rm "$public_id" >/dev/null; fi' EXIT
+          public_id=$(docker network create "$public")
+          for mode in target both; do
+            ADT_CTF_NET="$mode" ADT_CTF_TARGET_NET="$private" \
+              python3 scripts/ctf_smoke.py --level cli --network-only
+            if output=$(ADT_CTF_NET="$mode" ADT_CTF_TARGET_NET="$public" \
+              python3 scripts/ctf_smoke.py --level cli --network-only 2>&1); then
+              echo "Accepted a non-internal bridge in $mode mode" >&2
+              exit 1
+            fi
+            printf '%s\n' "$output"
+            grep -F 'must have Internal=true' <<< "$output"
+          done
+
+      - name: Reject invalid profile network modes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in 0 1 invalid; do
+            status=0
+            ADT_CTF_NET="$mode" bash docker/ctf/ctf-compose.sh config --quiet || status=$?
+            if [[ $status -ne 2 ]]; then
+              echo "Expected exit 2 for ADT_CTF_NET=$mode, got $status" >&2
+              exit 1
+            fi
+          done
+
+  core-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+    outputs:
+      sizes: ${{ steps.measure.outputs.sizes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - name: Build the core image from scratch
+        run: docker build --provenance=false --sbom=false --pull --no-cache --progress plain --tag "$CORE_IMAGE" .
+      - name: Measure the core image
+        id: measure
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import subprocess
+
+          def output(*argv):
+              return subprocess.check_output(argv, text=True).strip()
+
+          image = json.loads(output("docker", "image", "inspect", os.environ["CORE_IMAGE"]))[0]
+          api = output("docker", "version", "--format", "{{.Server.APIVersion}}")
+          context = output("docker", "context", "inspect", "--format", '{{(index .Endpoints "docker").Host}}')
+          socket_path = context.removeprefix("unix://")
+          if socket_path == context:
+              raise RuntimeError("Layer measurement requires a local Docker socket")
+          history_url = f"http://localhost/v{api}/images/{image['Id']}/history"
+          history = json.loads(output("curl", "--fail", "--silent", "--show-error", "--unix-socket", socket_path, history_url))
+          report = {
+              "id": image["Id"],
+              "bytes": image["Size"],
+              "rootfs_layers": len(image["RootFS"]["Layers"]),
+              "history_sizes": [entry["Size"] for entry in reversed(history)],
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              print("sizes=" + json.dumps(report, separators=(",", ":")), file=handle)
+          PYTHON
+      - name: Export the core image for consumer jobs
+        run: docker save "$CORE_IMAGE" | gzip -1 > core-image.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adt-core-image
+          path: core-image.tar.gz
+          retention-days: 1
+
+  layer-sizes:
+    needs: [core-build, default-build, r2-build, offensive-build]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CORE_SIZES: ${{ needs.core-build.outputs.sizes }}
+      DEFAULT_SIZES: ${{ needs.default-build.outputs.sizes }}
+      R2_SIZES: ${{ needs.r2-build.outputs.sizes }}
+      OFFENSIVE_SIZES: ${{ needs.offensive-build.outputs.sizes }}
+      PROFILE_SIZES: ${{ inputs.size_metadata }}
+    steps:
+      - name: Report image and layer sizes
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+          import re
+
+          profiles = ("core", "ctf-default", "ctf-r2", "ctf-offensive")
+          ci_inputs = {
+              "core": "CORE_SIZES",
+              "ctf-default": "DEFAULT_SIZES",
+              "ctf-r2": "R2_SIZES",
+              "ctf-offensive": "OFFENSIVE_SIZES",
+          }
+
+          def validate(label, image):
+              if not isinstance(image, dict):
+                  raise ValueError(f"{label}: expected an image metadata object")
+              image_id = image.get("id")
+              if not isinstance(image_id, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id):
+                  raise ValueError(f"{label}: expected a full Docker image ID")
+              total = image.get("bytes")
+              if type(total) is not int or total < 0:
+                  raise ValueError(f"{label}: expected a nonnegative integer byte count")
+              filesystem = image.get("rootfs_layers")
+              history = image.get("history_sizes")
+              if (
+                  type(filesystem) is not int or filesystem < 1
+                  or not isinstance(history, list) or len(history) < filesystem
+                  or any(type(size) is not int or size < 0 for size in history)
+              ):
+                  raise ValueError(f"{label}: invalid root filesystem or layer history sizes")
+
+          def validate_group(images, source):
+              if images and "core" not in images:
+                  raise ValueError(f"{source}: core metadata is required")
+              for label, image in images.items():
+                  validate(f"{source} {label}", image)
+                  if source == "local-measured" and image.get("source") != source:
+                      raise ValueError(f"{label}: expected source {source}")
+              for label in images.keys() - {"core"}:
+                  base_id = images["core"]["id"]
+                  if images[label].get("base_id") != base_id:
+                      raise ValueError(
+                          f"{source} {label}: base_id {images[label].get('base_id')!r} must match core {base_id}"
+                      )
+
+          supplied = os.environ.get("PROFILE_SIZES", "").strip()
+          local = json.loads(supplied) if supplied else {}
+          if not isinstance(local, dict) or not local.keys() <= set(profiles):
+              raise ValueError("size_metadata must be an object keyed by core, ctf-default, ctf-r2 or ctf-offensive")
+          validate_group(local, "local-measured")
+
+          ci = {}
+          for label, key in ci_inputs.items():
+              raw = os.environ.get(key, "").strip()
+              if raw:
+                  ci[label] = json.loads(raw)
+          validate_group(ci, "ci-measured")
+          if not local and not ci:
+              raise ValueError("core metadata is required from CI or the Kali VM input")
+
+          lines = [
+              "## Image sizes",
+              "",
+              "Kali VM input: `evidence/ctf-step7/step7b4-size-metadata.json`.",
+              "Each delta uses the core from the same measurement source.",
+              "",
+              "| Profile | Image ID | RootFS layers | Bytes | Delta from source core (bytes) | Base image ID | Source |",
+              "| --- | --- | ---: | ---: | ---: | --- | --- |",
+          ]
+          images = {**local, **ci}
+          for label in profiles:
+              if label not in images:
+                  lines.append(f"| {label} | Unmeasured | — | — | — | — | — |")
+                  continue
+              image = images[label]
+              group, source = (ci, "ci-measured") if label in ci else (local, "local-measured")
+              delta = image["bytes"] - group["core"]["bytes"]
+              base = "—" if label == "core" else f"`{image['base_id']}`"
+              lines.append(
+                  f"| {label} | `{image['id']}` | {image['rootfs_layers']} | {image['bytes']:,} | "
+                  f"{delta:,} | {base} | {source} |"
+              )
+
+          overrides = local.keys() & ci.keys()
+          if overrides:
+              lines.extend([
+                  "", "### CI measurement overrides", "",
+                  "| Profile | Old image ID | New image ID | Old source | New source |",
+                  "| --- | --- | --- | --- | --- |",
+              ])
+              for label in profiles:
+                  if label in overrides:
+                      lines.append(
+                          f"| {label} | `{local[label]['id']}` | `{ci[label]['id']}` | local-measured | ci-measured |"
+                      )
+
+          lines.extend(["", "History entries are ordered base first and include zero-byte metadata."])
+          for label in profiles:
+              if label not in images:
+                  continue
+              lines.extend(["", f"### {label} layer sizes", "", "| History entry | Bytes |", "| ---: | ---: |"])
+              for index, size in enumerate(images[label]["history_sizes"], 1):
+                  lines.append(f"| {index} | {size:,} |")
+
+          report = "\n".join(lines) + "\n"
+          print(report, end="")
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(report, encoding="utf-8")
+          PYTHON
+
+  r2-build:
+    needs: [core-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+      R2_IMAGE: adt-ctf-r2-ci:local
+      CTF_R2_DEB_URL: ${{ vars.ADT_CTF_R2_DEB_URL || 'https://github.com/radareorg/radare2/releases/download/6.2.6/radare2_6.2.6_amd64.deb' }}
+    outputs:
+      sizes: ${{ steps.measure.outputs.sizes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: adt-core-image
+      - name: Load the shared core image
+        run: |
+          gunzip -c core-image.tar.gz | docker load
+          docker image inspect "$CORE_IMAGE" >/dev/null
+      - name: Build the R2 image
+        run: |
+          docker build --provenance=false --sbom=false --progress plain --file Dockerfile.ctf \
+            --build-arg CORE_IMAGE="$CORE_IMAGE" \
+            --build-arg ADT_CTF_R2=1 \
+            --build-arg CTF_R2_DEB_URL="$CTF_R2_DEB_URL" \
+            --tag "$R2_IMAGE" .
+      - name: Measure the R2 image
+        id: measure
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import subprocess
+
+          def output(*argv):
+              return subprocess.check_output(argv, text=True).strip()
+
+          def measure(ref):
+              image = json.loads(output("docker", "image", "inspect", ref))[0]
+              api = output("docker", "version", "--format", "{{.Server.APIVersion}}")
+              context = output("docker", "context", "inspect", "--format", '{{(index .Endpoints "docker").Host}}')
+              socket_path = context.removeprefix("unix://")
+              history_url = f"http://localhost/v{api}/images/{image['Id']}/history"
+              history = json.loads(output("curl", "--fail", "--silent", "--show-error", "--unix-socket", socket_path, history_url))
+              return image, [entry["Size"] for entry in reversed(history)]
+
+          core, _ = measure(os.environ["CORE_IMAGE"])
+          image, history_sizes = measure(os.environ["R2_IMAGE"])
+          report = {
+              "id": image["Id"],
+              "base_id": core["Id"],
+              "bytes": image["Size"],
+              "rootfs_layers": len(image["RootFS"]["Layers"]),
+              "history_sizes": history_sizes,
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              print("sizes=" + json.dumps(report, separators=(",", ":")), file=handle)
+          PYTHON
+      - name: Verify R2 tooling
+        run: |
+          docker run --rm --entrypoint sh "$R2_IMAGE" -c 'rabin2 -v | head -1' | grep -F '6.2.6'
+
+  offensive-build:
+    needs: [core-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+      OFFENSIVE_IMAGE: adt-ctf-offensive-ci:local
+    outputs:
+      sizes: ${{ steps.measure.outputs.sizes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: adt-core-image
+      - name: Load the shared core image
+        run: |
+          gunzip -c core-image.tar.gz | docker load
+          docker image inspect "$CORE_IMAGE" >/dev/null
+      - name: Build the offensive image
+        run: |
+          docker build --provenance=false --sbom=false --progress plain --file Dockerfile.ctf \
+            --build-arg CORE_IMAGE="$CORE_IMAGE" \
+            --build-arg ADT_CTF_OFFENSIVE=1 \
+            --tag "$OFFENSIVE_IMAGE" .
+      - name: Measure the offensive image
+        id: measure
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import subprocess
+
+          def output(*argv):
+              return subprocess.check_output(argv, text=True).strip()
+
+          def measure(ref):
+              image = json.loads(output("docker", "image", "inspect", ref))[0]
+              api = output("docker", "version", "--format", "{{.Server.APIVersion}}")
+              context = output("docker", "context", "inspect", "--format", '{{(index .Endpoints "docker").Host}}')
+              socket_path = context.removeprefix("unix://")
+              history_url = f"http://localhost/v{api}/images/{image['Id']}/history"
+              history = json.loads(output("curl", "--fail", "--silent", "--show-error", "--unix-socket", socket_path, history_url))
+              return image, [entry["Size"] for entry in reversed(history)]
+
+          core, _ = measure(os.environ["CORE_IMAGE"])
+          image, history_sizes = measure(os.environ["OFFENSIVE_IMAGE"])
+          report = {
+              "id": image["Id"],
+              "base_id": core["Id"],
+              "bytes": image["Size"],
+              "rootfs_layers": len(image["RootFS"]["Layers"]),
+              "history_sizes": history_sizes,
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              print("sizes=" + json.dumps(report, separators=(",", ":")), file=handle)
+          PYTHON
+      - name: Offensive smoke (entries and tool presence)
+        run: |
+          docker run --rm -e ADT_CTF_PROFILE=1 -e ADT_CTF_OFFENSIVE=1 -e ADT_CTF_R2=0 \
+            --entrypoint sh "$OFFENSIVE_IMAGE" -c '
+          set -eu
+          test "$(adt-tools list | grep -c ""id"")" -eq 12
+          test "$(ctf-tools list | grep -c ""id"")" -eq 21
+          # NetExec 1.5.1 prints its version then returns exit 1 upstream, so assert the
+          # semantic-version line on stdout instead of relying on the exit status.
+          nxc --version 2>&1 | grep -qE "^[0-9]+\.[0-9]+\.[0-9]+"
+          evil-winrm --version >/dev/null
+          hashcat --version >/dev/null
+          fcrackzip --version >/dev/null
+          chisel --version >/dev/null
+          httpx -version >/dev/null 2>&1
+          katana -version >/dev/null 2>&1
+          '
+      - name: Offensive smoke (error path wiring)
+        run: |
+          docker run --rm -e ADT_CTF_PROFILE=1 -e ADT_CTF_OFFENSIVE=1 -e ADT_CTF_JOB_MAX=1 \
+            -e ADT_CTF_JOB_TIMEOUT=60 --entrypoint sh "$OFFENSIVE_IMAGE" -c '
+          set -eu
+          jid() { python3 -c "import sys,json;print(json.load(sys.stdin)[\"job_id\"])"; }
+          id=$(ctf-tools job-start nxc_run --version | jid)
+          sleep 2
+          ctf-tools job-status "$id" | python3 -c "import sys,json;d=json.load(sys.stdin);assert d[\"status\"]==\"finished\""
+          '
+      - name: Offensive smoke (hashcat and john mutex)
+        run: |
+          docker run --rm -e ADT_CTF_PROFILE=1 -e ADT_CTF_OFFENSIVE=1 -e ADT_CTF_JOB_MAX=2 \
+            -e ADT_CTF_JOB_TIMEOUT=30 --entrypoint sh "$OFFENSIVE_IMAGE" -c '
+          set -eu
+          jid() { python3 -c "import sys,json;print(json.load(sys.stdin)[\"job_id\"])"; }
+          id=$(ctf-tools job-start hashcat_run -b --quiet | jid)
+          out=$(ctf-tools job-start john_run --test 2>&1 || true)
+          printf "%s" "$out" | grep -qF "\"error\": \"busy\""
+          printf "%s" "$out" | grep -q "mutually exclusive"
+          ctf-tools job-status "$id" >/dev/null
+          '
+
+  offensive-smoke-default:
+    needs: [core-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: adt-core-image
+      - name: Load the shared core image
+        run: |
+          gunzip -c core-image.tar.gz | docker load
+          docker image inspect "$CORE_IMAGE" >/dev/null
+      - name: Build the default image
+        run: |
+          docker build --progress plain --file Dockerfile.ctf \
+            --build-arg CORE_IMAGE="$CORE_IMAGE" --tag adt-ctf-default-ci:local .
+      - name: Default profile stays at 19 entries with empty gated layers
+        run: |
+          docker run --rm -e ADT_CTF_PROFILE=1 -e ADT_CTF_OFFENSIVE=0 -e ADT_CTF_R2=0 \
+            --entrypoint sh adt-ctf-default-ci:local -c '
+          set -eu
+          test "$(adt-tools list | grep -c ""id"")" -eq 12
+          test "$(ctf-tools list | grep -c ""id"")" -eq 7
+          '
+          docker history --format '{{.Size}}' adt-ctf-default-ci:local | head -2 | grep -qx '0B'
+          docker history --format '{{.Size}}' adt-ctf-default-ci:local | head -3 | grep -qx '0B'
+
+  default-build:
+    needs: [core-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+      DEFAULT_IMAGE: adt-ctf-default-ci:local
+    outputs:
+      sizes: ${{ steps.measure.outputs.sizes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: adt-core-image
+      - name: Load the shared core image
+        run: |
+          gunzip -c core-image.tar.gz | docker load
+          docker image inspect "$CORE_IMAGE" >/dev/null
+      - name: Build the default profile
+        run: |
+          docker build --provenance=false --sbom=false --progress plain --file Dockerfile.ctf \
+            --build-arg CORE_IMAGE="$CORE_IMAGE" --tag "$DEFAULT_IMAGE" .
+      - name: Measure the default image
+        id: measure
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import subprocess
+
+          def output(*argv):
+              return subprocess.check_output(argv, text=True).strip()
+
+          def measure(ref):
+              image = json.loads(output("docker", "image", "inspect", ref))[0]
+              api = output("docker", "version", "--format", "{{.Server.APIVersion}}")
+              context = output("docker", "context", "inspect", "--format", '{{(index .Endpoints "docker").Host}}')
+              socket_path = context.removeprefix("unix://")
+              history_url = f"http://localhost/v{api}/images/{image['Id']}/history"
+              history = json.loads(output("curl", "--fail", "--silent", "--show-error", "--unix-socket", socket_path, history_url))
+              return image, [entry["Size"] for entry in reversed(history)]
+
+          core, _ = measure(os.environ["CORE_IMAGE"])
+          image, history_sizes = measure(os.environ["DEFAULT_IMAGE"])
+          report = {
+              "id": image["Id"],
+              "base_id": core["Id"],
+              "bytes": image["Size"],
+              "rootfs_layers": len(image["RootFS"]["Layers"]),
+              "history_sizes": history_sizes,
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              print("sizes=" + json.dumps(report, separators=(",", ":")), file=handle)
+          PYTHON
+
+  default-smoke:
+    needs: [core-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+      PROFILES_DIR: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: adt-core-image
+      - name: Load the shared core image
+        run: |
+          gunzip -c core-image.tar.gz | docker load
+          docker image inspect "$CORE_IMAGE" >/dev/null
+      - name: Build the default profile for compose
+        run: |
+          docker build --progress plain --file Dockerfile.ctf \
+            --build-arg CORE_IMAGE="$CORE_IMAGE" --tag adt-ctf:local .
+      - name: Start the default profile with the core network
+        run: |
+          ADT_CTF_NET=off bash docker/ctf/ctf-compose.sh up -d --no-build --wait --wait-timeout 900
+      - name: Default profile smoke (cli)
+        run: python3 scripts/ctf_smoke.py --level cli
+      - name: Default profile smoke (mcp)
+        run: python3 scripts/ctf_smoke.py --level mcp
+      - name: Isolation and 19 entries
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import subprocess
+
+          def output(*argv):
+              return subprocess.check_output(argv, text=True).strip()
+
+          agent = json.loads(output("docker", "inspect", "agent-docker-tools"))[0]
+          networks = agent["NetworkSettings"]["Networks"]
+          assert list(networks) == ["agent-docker-tools_isolated"], networks
+          isolated = json.loads(output("docker", "network", "inspect", "agent-docker-tools_isolated"))[0]
+          assert isolated["Internal"] is True
+          core = json.loads(output("docker", "exec", "agent-docker-tools", "adt-tools", "list"))
+          ctf = json.loads(output("docker", "exec", "agent-docker-tools", "ctf-tools", "list"))
+          assert len(core) == 12, len(core)
+          assert len(ctf) == 7, len(ctf)
+          print("entries=19 networks=isolated")
+          PYTHON
+      - name: Restore off and stop the profile
+        if: always()
+        run: |
+          ADT_CTF_NET=off bash docker/ctf/ctf-compose.sh down || true

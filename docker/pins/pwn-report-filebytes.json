@@ -1,0 +1,57 @@
+{
+  "version": "1",
+  "pip_version": "25.1.1",
+  "install": [
+    {
+      "download_info": {
+        "url": "https://pypi.tuna.tsinghua.edu.cn/packages/d6/a7/780c7ace59667220293130cd7abdcd7ec7aebed842219d1941e350228c4e/filebytes-0.10.0.tar.gz",
+        "archive_info": {
+          "hash": "sha256=97d1f1f4ba660d8df6c51beea36ea7185704307d54b0b5d72ce57415c9ece082",
+          "hashes": {
+            "sha256": "97d1f1f4ba660d8df6c51beea36ea7185704307d54b0b5d72ce57415c9ece082"
+          }
+        }
+      },
+      "is_direct": false,
+      "is_yanked": false,
+      "requested": true,
+      "metadata": {
+        "metadata_version": "2.4",
+        "name": "filebytes",
+        "version": "0.10.0",
+        "dynamic": [
+          "license-file"
+        ],
+        "summary": "Classes to parse the following file formats - Executable and Linking Format (ELF) , Portable Executable (PE), Mach-O and OAT (Android Runtime).",
+        "home_page": "https://scoding.de/filebytes-introduction/",
+        "author": "Sascha Schirra",
+        "author_email": "sashs@scoding.de",
+        "license": "BSD-3-Clause",
+        "license_file": [
+          "COPYING"
+        ],
+        "classifier": [
+          "Topic :: Security",
+          "Environment :: Console",
+          "Operating System :: OS Independent",
+          "License :: OSI Approved :: BSD License",
+          "Programming Language :: Python",
+          "Intended Audience :: Developers"
+        ]
+      }
+    }
+  ],
+  "environment": {
+    "implementation_name": "cpython",
+    "implementation_version": "3.13.5",
+    "os_name": "posix",
+    "platform_machine": "x86_64",
+    "platform_release": "6.18.12+kali-amd64",
+    "platform_system": "Linux",
+    "platform_version": "#1 SMP PREEMPT_DYNAMIC Kali 6.18.12-1kali1 (2026-02-25)",
+    "python_full_version": "3.13.5",
+    "platform_python_implementation": "CPython",
+    "python_version": "3.13",
+    "sys_platform": "linux"
+  }
+}

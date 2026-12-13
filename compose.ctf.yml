@@ -1,0 +1,41 @@
+# CTF profile overlay：在核心服务之上替换镜像与构建文件。
+#
+# 用法（默认隔离网络）：
+#   docker compose -f docker-compose.yml -f compose.ctf.yml up -d --wait
+#
+# 该文件不改变核心的网络、cap_drop、no-new-privileges、pids/mem/cpu 限制；
+# 只把 agent 与 mcp-relay 的 image 指向 CTF 镜像，并补上 CTF 构建参数。
+# 小内存场景在 .env 中设置：
+#   ADT_GHIDRA_MEM=768m
+#   ADT_MEM_LIMIT=1500m
+#   ADT_READY_TIMEOUT=420
+name: agent-docker-tools
+
+services:
+  agent:
+    image: adt-ctf:local
+    build:
+      context: .
+      dockerfile: Dockerfile.ctf
+      args:
+        CORE_IMAGE: "${ADT_CTF_CORE_IMAGE:-agent-docker-tools:local}"
+        APT_MIRROR: "${ADT_CTF_APT_MIRROR:-}"
+        PIP_INDEX_URL: "${ADT_PIP_INDEX_URL:-https://pypi.org/simple}"
+        JADX_DOWNLOAD_URL: "${ADT_CTF_JADX_DOWNLOAD_URL:-https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip}"
+        PWNDBG_DOWNLOAD_URL: "${ADT_CTF_PWNDBG_DOWNLOAD_URL:-https://github.com/pwndbg/pwndbg/releases/download/2026.10.28/pwndbg_2026.10.28_amd64.deb}"
+    environment:
+      ADT_CTF_PROFILE: "1"
+      # 入口门控：进攻档默认关；radare2 仅 CLI，无 MCP 入口。
+      ADT_CTF_OFFENSIVE: "${ADT_CTF_OFFENSIVE:-0}"
+      ADT_CTF_R2: "${ADT_CTF_R2:-0}"
+      # 后台任务治理：并发上限、单任务超时、输出目录。
+      ADT_CTF_JOB_MAX: "${ADT_CTF_JOB_MAX:-1}"
+      ADT_CTF_JOB_TIMEOUT: "${ADT_CTF_JOB_TIMEOUT:-900}"
+      ADT_CTF_JOB_DIR: "${ADT_CTF_JOB_DIR:-/tmp/adt-ctf-jobs}"
+      # 网络开关只用于运行时判定与日志，不改变 attach 结果；attach 由
+      # compose.ctf-net-*.yml 的选择决定（见各网络文件注释）。
+      ADT_CTF_NET: "${ADT_CTF_NET:-off}"
+
+  mcp-relay:
+    image: adt-ctf:local
+    pull_policy: never
