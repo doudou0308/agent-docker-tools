@@ -155,36 +155,62 @@ async def sync_smoke(client):
         print(f"MCP sync: {tool} passed", flush=True)
 
 
-async def job_smoke(client):
-    # Exercise the shared job state and pagination using a fixed, inert workload.
+def load_ctf_tools():
     spec = importlib.util.spec_from_file_location("ctf_tools", "/usr/local/lib/adt-ctf/ctf_tools.py")
     backend = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = backend
     spec.loader.exec_module(backend)
+    return backend
+
+
+async def job_smoke(client):
+    backend = load_ctf_tools()
     require(backend.JOB_DIR == Path("/tmp/adt-ctf-jobs"), "Unexpected default job directory")
     require(backend.JOB_KEEP == 5 and backend.JOB_MAX == 1, "Unexpected job governance defaults")
-    job_id = "smoke-fixture"
-    directory, meta, log = backend._job_paths(job_id)
-    directory.mkdir(parents=True, exist_ok=False)
     payload = "".join(f"{index:08x}" for index in range(9000))
-    worker = "import sys; print(''.join(f'{i:08x}' for i in range(9000)), end='', flush=True); sys.stdin.buffer.read()"
-    with log.open("wb") as output, subprocess.Popen(
-        [sys.executable, "-c", worker], stdin=subprocess.PIPE, stdout=output
-    ) as process:
-        meta.write_text(json.dumps({"tool_id": job_id, "pid": process.pid, "started": time.time(), "timeout": 20}))
-        try:
-            deadline = time.monotonic() + 5
-            while log.stat().st_size < len(payload) and time.monotonic() < deadline:
-                await asyncio.sleep(0.02)
-            state = await mcp_result(client, "ctf_job_status", {"job_id": job_id})
-            require(state["status"] == "running" and state["tail"] == payload[-8192:], "Job status tail mismatch")
-            other_job = backend._tool("smoke-second", "Inert queue fixture", ("true",), "job")
-            with patch.dict(backend.TOOLS, {"smoke-second": other_job}, clear=True):
+    worker = (
+        "from pathlib import Path\n"
+        "import sys, time\n"
+        "print(''.join(f'{i:08x}' for i in range(9000)), end='', flush=True)\n"
+        "release = Path(sys.argv[1])\n"
+        "deadline = time.monotonic() + 15\n"
+        "while not release.exists() and time.monotonic() < deadline:\n"
+        "    time.sleep(0.05)\n"
+    )
+    with TemporaryDirectory(prefix="job-fixture-") as directory:
+        release = Path(directory) / "release"
+        primary = backend._tool(
+            "smoke-fixture", "Inert output and completion fixture",
+            (sys.executable, "-c", worker, str(release)), "job",
+        )
+        other = backend._tool("smoke-second", "Inert queue fixture", ("true",), "job")
+        with patch.dict(backend.TOOLS, {"smoke-fixture": primary, "smoke-second": other}, clear=True):
+            started = backend.submit("smoke-fixture", [])
+            require(started.get("status") == "running", f"Inert job did not start: {started}")
+            job_id = started["job_id"]
+            try:
+                deadline = time.monotonic() + 5
+                while True:
+                    state = await mcp_result(client, "ctf_job_status", {"job_id": job_id})
+                    if state.get("tail") == payload[-8192:] or time.monotonic() >= deadline:
+                        break
+                    await asyncio.sleep(0.05)
+                require(
+                    state["status"] == "running" and "exit_code" in state and state["exit_code"] is None,
+                    f"Unexpected running state: {state}",
+                )
+                require(state["tail"] == payload[-8192:], "Job status tail mismatch")
                 require(backend.submit("smoke-second", []).get("error") == "busy", "Queue accepted a second job")
-        finally:
-            process.communicate(timeout=5)
-    state = await mcp_result(client, "ctf_job_status", {"job_id": job_id})
-    require(state["status"] == "finished", f"Job did not finish: {state['status']}")
+            finally:
+                release.touch()
+
+        deadline = time.monotonic() + 6
+        state = await mcp_result(client, "ctf_job_status", {"job_id": job_id})
+        while state["status"] == "running" and time.monotonic() < deadline:
+            await asyncio.sleep(0.1)
+            state = await mcp_result(client, "ctf_job_status", {"job_id": job_id})
+        require(state["status"] == "finished", f"Job did not finish: {state['status']}")
+        require(type(state.get("exit_code")) is int and state["exit_code"] == 0, f"Job failed: {state}")
     offset = 0
     while offset < len(payload):
         page = await mcp_result(client, "ctf_job_result", {"job_id": job_id, "offset": offset})
@@ -192,7 +218,25 @@ async def job_smoke(client):
         require(page["output"] == expected and page["offset"] == offset, "Job result page mismatch")
         offset += len(expected)
         require(page["next_offset"] == offset and page["eof"] == (offset == len(payload)), "Job pagination mismatch")
-    print("MCP job fixture: running → 8 KiB tail → busy → 32 KiB pages → EOF", flush=True)
+    print("MCP job fixture: running → 8 KiB tail → busy → finished exit=0 → 32 KiB pages → EOF", flush=True)
+
+
+def timeout_smoke():
+    backend = load_ctf_tools()
+    require(backend.SYNC_TIMEOUT == 15, "Unexpected sync timeout configuration")
+    fixture = backend._tool(
+        "sleep-fixture", "Inert timeout fixture",
+        (sys.executable, "-c", "import time; time.sleep(21)"), "sync",
+    )
+    started = time.monotonic()
+    result = backend._run_sync(fixture, [])
+    elapsed = time.monotonic() - started
+    require(
+        result.get("timed_out") is True and result.get("exit_code") != 0 and result.get("output") == "",
+        f"Unexpected sync timeout response: {result}",
+    )
+    require(14.5 <= elapsed < 18, f"Unexpected sync timeout duration: {elapsed:.3f} seconds")
+    print(f"SYNC_TIMEOUT {elapsed:.3f}s: timed_out=true; no success exit code", flush=True)
 
 
 def is_error_diagnostic(line):
@@ -216,7 +260,7 @@ async def wiring_job(client, tool, sample):
     lines = [line for line in output.splitlines() if line.strip()]
     diagnostic = next((line for line in lines if is_error_diagnostic(line)), "")
     status = state.get("status")
-    exit_code = state.get("exit_code", page.get("exit_code"))
+    exit_code = state.get("exit_code")
     record = {
         "tool": tool, "fixture": sample, "job_status": status, "exit_code": exit_code,
         "first_output_line": lines[0] if lines else "", "diagnostic": diagnostic,
@@ -225,10 +269,10 @@ async def wiring_job(client, tool, sample):
     print("WIRING " + json.dumps(record, ensure_ascii=True), flush=True)
     require(diagnostic and page.get("eof") is True, f"{tool}: no complete tool error was captured")
     require(state.get("tail", "").endswith(output), f"{tool}: status and result disagree")
-    require(status in {"error", "failed", "finished"}, f"{tool}: erroring process stayed {status!r}")
+    require(status == "finished", f"{tool}: erroring process stayed {status!r}")
     require(
-        status in {"error", "failed"} or isinstance(exit_code, int) and exit_code != 0,
-        f"{tool}: {status!r} has no structured failure state or nonzero exit code",
+        type(exit_code) is int and exit_code != 0,
+        f"{tool}: finished status lacks a nonzero exit_code: {exit_code!r}",
     )
 
 
@@ -292,6 +336,10 @@ async def mcp_smoke():
                 failures.append(str(error))
     try:
         await wiring_smoke(params)
+    except RuntimeError as error:
+        failures.append(str(error))
+    try:
+        timeout_smoke()
     except RuntimeError as error:
         failures.append(str(error))
     require(not failures, "\n".join(failures))
