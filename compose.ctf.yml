@@ -31,7 +31,7 @@ services:
       # 后台任务治理：并发上限、单任务超时、输出目录。
       ADT_CTF_JOB_MAX: "${ADT_CTF_JOB_MAX:-1}"
       ADT_CTF_JOB_TIMEOUT: "${ADT_CTF_JOB_TIMEOUT:-900}"
-      ADT_CTF_JOB_DIR: "${ADT_CTF_JOB_DIR:-/tmp/adt-jobs}"
+      ADT_CTF_JOB_DIR: "${ADT_CTF_JOB_DIR:-/tmp/adt-ctf-jobs}"
       # 网络开关只用于运行时判定与日志，不改变 attach 结果；attach 由
       # compose.ctf-net-*.yml 的选择决定（见各网络文件注释）。
       ADT_CTF_NET: "${ADT_CTF_NET:-off}"

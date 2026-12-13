@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-JOB_DIR = Path(os.environ.get("ADT_CTF_JOB_DIR", "/tmp/adt-jobs"))
+JOB_DIR = Path(os.environ.get("ADT_CTF_JOB_DIR", "/tmp/adt-ctf-jobs"))
 JOB_MAX = int(os.environ.get("ADT_CTF_JOB_MAX", "1"))
 JOB_TIMEOUT = int(os.environ.get("ADT_CTF_JOB_TIMEOUT", "900"))
 JOB_KEEP = 5
@@ -66,8 +66,8 @@ TOOLS: dict[str, Tool] = {
     "one_gadget": _tool("one_gadget", "查找 libc one-gadget", ("one_gadget",), "sync", True),
     "checksec": _tool("checksec", "ELF 硬化属性（NX/PIE/RELRO/Canary）", ("__checksec__",), "sync", True),
     # ---- offensive: background (16) ----
-    "ropgadget_scan": _tool("ropgadget_scan", "ROP gadget 扫描", ("/opt/venvs/pwn/bin/ROPgadget", "--binary"), "job", True, "offensive"),
-    "ropper_search": _tool("ropper_search", "Ropper gadget 检索", ("/opt/venvs/pwn/bin/ropper", "--file"), "job", True, "offensive"),
+    "ropgadget_scan": _tool("ropgadget_scan", "ROP gadget 扫描", ("/opt/venvs/pwn/bin/ROPgadget", "--binary"), "job", True),
+    "ropper_search": _tool("ropper_search", "Ropper gadget 检索", ("/opt/venvs/pwn/bin/ropper", "--file"), "job", True),
     "nxc_run": _tool("nxc_run", "NetExec 协议操作", ("nxc",), "job", False, "offensive"),
     "pypykatz_parse": _tool("pypykatz_parse", "解析本地凭据转储", ("pypykatz",), "job", True, "offensive"),
     "lsassy_dump": _tool("lsassy_dump", "LSASS 远程读取", ("lsassy",), "job", False, "offensive"),
