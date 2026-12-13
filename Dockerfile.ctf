@@ -153,4 +153,9 @@ RUN set -eu; \
     gdb --version | head -1 | tee /opt/pins/pwndbg-system-gdb.txt; \
     pwndbg --version | head -1 | tee /opt/pins/pwndbg-version.txt
 
+# 层 7：CTF MCP 入口与后台任务治理（Step 4）
+COPY --chmod=0755 docker/ctf/ctf_tools.py /usr/local/lib/adt-ctf/ctf_tools.py
+COPY --chmod=0755 docker/adt_tools.py /usr/local/bin/adt-tools
+RUN ln -sf /usr/local/lib/adt-ctf/ctf_tools.py /usr/local/bin/ctf-tools
+
 ENV PATH=/opt/venvs/pwn/bin:/opt/venvs/analysis/bin:${PATH}

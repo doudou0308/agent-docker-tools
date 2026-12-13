@@ -1,0 +1,365 @@
+#!/opt/tools/ghidra-mcp/venv/bin/python
+"""CTF profile tool registry: synchronous tools, background jobs, MCP entry.
+
+Design rules:
+- Synchronous entries keep the core contract: 15 s wall clock, 32 KiB preview.
+- Background entries return a job id immediately; status is <= 5 s with an
+  8 KiB tail, results are paged at 32 KiB.
+- Jobs are capped by ADT_CTF_JOB_MAX (default 1) and refuse with a structured
+  busy error instead of queueing without bound.
+- hashcat and john are mutually exclusive; a second one is refused.
+- Output lives in /tmp/adt-jobs (container-local, lost on restart); at most
+  five recent jobs are kept.
+- Offensive entries only appear when ADT_CTF_OFFENSIVE=1; radare2 has no MCP
+  entry at all (CLI only) and is gated by ADT_CTF_R2.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+JOB_DIR = Path(os.environ.get("ADT_CTF_JOB_DIR", "/tmp/adt-jobs"))
+JOB_MAX = int(os.environ.get("ADT_CTF_JOB_MAX", "1"))
+JOB_TIMEOUT = int(os.environ.get("ADT_CTF_JOB_TIMEOUT", "900"))
+JOB_KEEP = 5
+
+SYNC_TIMEOUT = 15
+SYNC_LIMIT = 32 * 1024
+STATUS_LIMIT = 8 * 1024
+RESULT_PAGE = 32 * 1024
+
+SAMPLES = Path("/root/challenges")
+OFFENSIVE = os.environ.get("ADT_CTF_OFFENSIVE", "0") == "1"
+R2 = os.environ.get("ADT_CTF_R2", "0") == "1"
+PROFILE = os.environ.get("ADT_CTF_PROFILE", "0") == "1"
+
+
+@dataclass(frozen=True)
+class Tool:
+    tool_id: str
+    purpose: str
+    argv: tuple[str, ...]
+    kind: str  # sync | job | rexec | cli
+    needs_sample: bool = False
+    gate: str = "analysis"  # analysis | offensive
+    entry: str | None = None  # 可执行文件名，用于 available 判定
+
+
+def _tool(tool_id, purpose, argv, kind, needs_sample=False, gate="analysis", entry=None):
+    return Tool(tool_id, purpose, tuple(argv), kind, needs_sample, gate, entry or argv[0])
+
+
+TOOLS: dict[str, Tool] = {
+    # ---- analysis: synchronous (5) ----
+    "binwalk_scan": _tool("binwalk_scan", "binwalk 签名扫描（不做提取）", ("binwalk", "-B", "--quiet"), "sync", True),
+    "pngcheck": _tool("pngcheck", "校验 PNG 结构", ("pngcheck", "-v"), "sync", True),
+    "zsteg_check": _tool("zsteg_check", "PNG/BMP 隐写检测", ("zsteg",), "sync", True),
+    "one_gadget": _tool("one_gadget", "查找 libc one-gadget", ("one_gadget",), "sync", True),
+    "checksec": _tool("checksec", "ELF 硬化属性（NX/PIE/RELRO/Canary）", ("__checksec__",), "sync", True),
+    # ---- offensive: background (16) ----
+    "ropgadget_scan": _tool("ropgadget_scan", "ROP gadget 扫描", ("/opt/venvs/pwn/bin/ROPgadget", "--binary"), "job", True, "offensive"),
+    "ropper_search": _tool("ropper_search", "Ropper gadget 检索", ("/opt/venvs/pwn/bin/ropper", "--file"), "job", True, "offensive"),
+    "nxc_run": _tool("nxc_run", "NetExec 协议操作", ("nxc",), "job", False, "offensive"),
+    "pypykatz_parse": _tool("pypykatz_parse", "解析本地凭据转储", ("pypykatz",), "job", True, "offensive"),
+    "lsassy_dump": _tool("lsassy_dump", "LSASS 远程读取", ("lsassy",), "job", False, "offensive"),
+    "masky_run": _tool("masky_run", "Masky 操作", ("masky",), "job", False, "offensive"),
+    "aardwolf_run": _tool("aardwolf_run", "Aardwolf 操作", ("aardwolf",), "job", False, "offensive"),
+    "clairvoyance_run": _tool("clairvoyance_run", "GraphQL introspection", ("clairvoyance",), "job", False, "offensive"),
+    "jwt_tool_run": _tool("jwt_tool_run", "JWT 分析", ("python3", "/opt/tools/jwt_tool/jwt_tool.py"), "job", False, "offensive"),
+    "hashcat_run": _tool("hashcat_run", "hashcat 离线破解", ("hashcat",), "job", False, "offensive"),
+    "john_run": _tool("john_run", "john 离线破解", ("john",), "job", False, "offensive"),
+    "fcrackzip_run": _tool("fcrackzip_run", "zip 口令离线破解", ("fcrackzip",), "job", True, "offensive"),
+    "xsstrike_run": _tool("xsstrike_run", "XSStrike 扫描", ("python3", "/opt/tools/XSStrike/xsstrike.py"), "job", False, "offensive"),
+    "tplmap_run": _tool("tplmap_run", "tplmap 检测", ("python3", "/opt/tools/tplmap/tplmap.py"), "job", False, "offensive"),
+    "httpx_scan": _tool("httpx_scan", "httpx 存活探测", ("httpx",), "job", False, "offensive"),
+    "katana_scan": _tool("katana_scan", "katana 爬取", ("katana",), "job", False, "offensive"),
+    # ---- only rexec (2): no MCP entry, listed for completeness ----
+    "pwntools": _tool("pwntools", "pwn 脚本（rexec）", ("/opt/venvs/pwn/bin/python",), "rexec"),
+    "impacket": _tool("impacket", "impacket examples（rexec）", ("python3", "-m", "impacket"), "rexec"),
+    # ---- only CLI (6): interactive, no MCP entry ----
+    "pwndbg": _tool("pwndbg", "gdb 交互（CLI）", ("pwndbg",), "cli"),
+    "chisel": _tool("chisel", "隧道（CLI，长驻）", ("chisel",), "cli"),
+    "gopherus": _tool("gopherus", "Gopherus（CLI，交互）", ("python3", "/opt/tools/Gopherus/gopherus.py"), "cli"),
+    "phpggc": _tool("phpggc", "phpggc（CLI）", ("/opt/tools/phpggc/phpggc",), "cli"),
+    "ysoserial": _tool("ysoserial", "ysoserial（CLI）", ("java", "-jar", "/opt/tools/ysoserial-all.jar"), "cli"),
+    "evil-winrm": _tool("evil-winrm", "WinRM 交互（CLI）", ("evil-winrm",), "cli"),
+}
+
+JOB_LOCK = JOB_DIR / ".lock"
+
+
+def visible_tools() -> list[Tool]:
+    out = []
+    for t in TOOLS.values():
+        if t.gate == "offensive" and not OFFENSIVE:
+            continue
+        if t.kind in ("rexec", "cli"):
+            continue
+        out.append(t)
+    return out
+
+
+def _available(t: Tool) -> bool:
+    if t.tool_id == "checksec":
+        return shutil.which("readelf") is not None
+    return shutil.which(t.entry) is not None
+
+
+def list_tools() -> list[dict]:
+    return [
+        {
+            "id": t.tool_id,
+            "purpose": t.purpose,
+            "kind": t.kind,
+            "available": _available(t),
+            "gate": t.gate,
+        }
+        for t in sorted(visible_tools(), key=lambda x: x.tool_id)
+    ]
+
+
+def _checksec(path: Path) -> dict:
+    def run(args):
+        return subprocess.run(args, capture_output=True, text=True, timeout=SYNC_TIMEOUT).stdout
+
+    headers = run(["readelf", "-lW", str(path)])
+    dynamic = run(["readelf", "-dW", str(path)])
+    symbols = run(["readelf", "-sW", str(path)])
+    return {
+        "nx": "GNU_STACK" in headers and "RWE" not in headers.split("GNU_STACK")[-1][:40],
+        "pie": "Type:" in headers and "DYN" in headers,
+        "relro": "GNU_RELRO" in headers,
+        "bind_now": "BIND_NOW" in dynamic or "FLAGS_1" in dynamic and "NOW" in dynamic,
+        "canary": "__stack_chk_fail" in symbols,
+    }
+
+
+def _run_sync(t: Tool, args: list[str]) -> dict:
+    if t.needs_sample and not args:
+        return {"error": "sample required"}
+    sample = None
+    if t.needs_sample:
+        sample = SAMPLES / args[0]
+        if not sample.is_file():
+            return {"error": f"sample not found: {args[0]}"}
+        args = args[1:]
+    if t.tool_id == "checksec":
+        return {"tool_id": t.tool_id, "result": _checksec(sample)}
+    argv = list(t.argv) + ([str(sample)] if sample else []) + args
+    try:
+        proc = subprocess.run(argv, capture_output=True, timeout=SYNC_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return {"tool_id": t.tool_id, "timed_out": True, "output": "", "truncated": False}
+    out = (proc.stdout + proc.stderr).decode("utf-8", "replace")
+    truncated = len(out.encode()) > SYNC_LIMIT
+    if truncated:
+        out = out.encode()[:SYNC_LIMIT].decode("utf-8", "replace")
+    return {"tool_id": t.tool_id, "exit_code": proc.returncode, "output": out, "truncated": truncated}
+
+
+# ---- job management -------------------------------------------------------
+
+def _job_paths(job_id: str) -> tuple[Path, Path, Path]:
+    d = JOB_DIR / job_id
+    return d, d / "meta.json", d / "out.log"
+
+
+def _running(job_id: str) -> bool:
+    _, meta_path, _ = _job_paths(job_id)
+    if not meta_path.exists():
+        return False
+    try:
+        meta = json.loads(meta_path.read_text())
+    except Exception:
+        return False
+    pid = meta.get("pid")
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _cleanup_jobs() -> None:
+    JOB_DIR.mkdir(parents=True, exist_ok=True)
+    jobs = sorted((p for p in JOB_DIR.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in jobs[JOB_KEEP:]:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def submit(tool_id: str, args: list[str]) -> dict:
+    t = TOOLS.get(tool_id)
+    if t is None or t.kind != "job" or (t.gate == "offensive" and not OFFENSIVE):
+        return {"error": "unknown or unavailable background tool", "tool_id": tool_id}
+    _cleanup_jobs()
+    active = [p.name for p in JOB_DIR.iterdir() if p.is_dir() and _running(p.name)]
+    if len(active) >= JOB_MAX:
+        return {"error": "busy", "running": active, "job_max": JOB_MAX}
+    if tool_id in ("hashcat_run", "john_run"):
+        other = "john_run" if tool_id == "hashcat_run" else "hashcat_run"
+        for j in active:
+            try:
+                meta = json.loads((JOB_DIR / j / "meta.json").read_text())
+            except Exception:
+                continue
+            if meta.get("tool_id") == other:
+                return {"error": "busy", "reason": f"{tool_id} and {other} are mutually exclusive", "running": active}
+    if t.needs_sample and not args:
+        return {"error": "sample required"}
+    sample = None
+    if t.needs_sample:
+        sample = SAMPLES / args[0]
+        if not sample.is_file():
+            return {"error": f"sample not found: {args[0]}"}
+        args = args[1:]
+    argv = ["timeout", "--kill-after=10", str(JOB_TIMEOUT)] + list(t.argv) + ([str(sample)] if sample else []) + args
+    job_id = f"job-{int(time.time())}-{os.getpid()}"
+    d, meta_path, out_path = _job_paths(job_id)
+    d.mkdir(parents=True, exist_ok=True)
+    log = open(out_path, "wb")
+    proc = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    log.close()
+    meta_path.write_text(json.dumps({
+        "tool_id": tool_id,
+        "argv": argv,
+        "pid": proc.pid,
+        "started": time.time(),
+        "timeout": JOB_TIMEOUT,
+        "sample": str(sample) if sample else None,
+    }))
+    _cleanup_jobs()
+    return {"job_id": job_id, "tool_id": tool_id, "status": "running"}
+
+
+def status(job_id: str) -> dict:
+    d, meta_path, out_path = _job_paths(job_id)
+    if not meta_path.exists():
+        return {"error": "unknown job", "job_id": job_id}
+    meta = json.loads(meta_path.read_text())
+    running = _running(job_id)
+    tail = ""
+    if out_path.exists():
+        with open(out_path, "rb") as fh:
+            fh.seek(max(0, out_path.stat().st_size - STATUS_LIMIT))
+            tail = fh.read().decode("utf-8", "replace")
+    return {
+        "job_id": job_id,
+        "tool_id": meta.get("tool_id"),
+        "status": "running" if running else "finished",
+        "age_s": round(time.time() - meta.get("started", 0), 1),
+        "timeout": meta.get("timeout"),
+        "tail": tail,
+    }
+
+
+def result(job_id: str, offset: int = 0, length: int = RESULT_PAGE) -> dict:
+    _, meta_path, out_path = _job_paths(job_id)
+    if not meta_path.exists():
+        return {"error": "unknown job", "job_id": job_id}
+    if not out_path.exists():
+        return {"job_id": job_id, "offset": 0, "next_offset": 0, "eof": True, "output": ""}
+    size = out_path.stat().st_size
+    offset = max(0, min(offset, size))
+    length = max(1, min(length, RESULT_PAGE))
+    with open(out_path, "rb") as fh:
+        fh.seek(offset)
+        chunk = fh.read(length)
+    return {
+        "job_id": job_id,
+        "offset": offset,
+        "next_offset": offset + len(chunk),
+        "eof": offset + len(chunk) >= size,
+        "output": chunk.decode("utf-8", "replace"),
+    }
+
+
+def _job_arg(args: list[str]) -> list[str]:
+    return list(args)
+
+
+def cli(argv: list[str]) -> int:
+    if not argv:
+        print(json.dumps({"error": "usage: ctf-tools list|run|job-start|job-status|job-result"}, indent=2))
+        return 2
+    cmd, rest = argv[0], argv[1:]
+    if cmd == "list":
+        print(json.dumps(list_tools(), indent=2))
+        return 0
+    if cmd == "run":
+        if not rest:
+            print(json.dumps({"error": "usage: ctf-tools run <id> [args...]"}))
+            return 2
+        t = TOOLS.get(rest[0])
+        if t is None or t.kind != "sync" or (t.gate == "offensive" and not OFFENSIVE):
+            print(json.dumps({"error": "unknown or unavailable sync tool", "tool_id": rest[0]}))
+            return 2
+        print(json.dumps(_run_sync(t, rest[1:])))
+        return 0
+    if cmd == "job-start":
+        if not rest:
+            print(json.dumps({"error": "usage: ctf-tools job-start <id> [args...]"}))
+            return 2
+        print(json.dumps(submit(rest[0], rest[1:])))
+        return 0
+    if cmd == "job-status":
+        print(json.dumps(status(rest[0])) if rest else json.dumps({"error": "job id required"}))
+        return 0
+    if cmd == "job-result":
+        if not rest:
+            print(json.dumps({"error": "job id required"}))
+            return 2
+        offset = int(rest[1]) if len(rest) > 1 else 0
+        print(json.dumps(result(rest[0], offset)))
+        return 0
+    print(json.dumps({"error": f"unknown command: {cmd}"}))
+    return 2
+
+
+def register(server) -> None:
+    """Register the CTF MCP entry points on an existing FastMCP server."""
+    from mcp.types import ToolAnnotations
+
+    annotations = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+
+    @server.tool(annotations=annotations)
+    def ctf_list_tools() -> list:
+        """列出 CTF profile 的同步与后台入口（按 ADT_CTF_OFFENSIVE 门控）。"""
+        return list_tools()
+
+    @server.tool(annotations=annotations)
+    def ctf_run_tool(tool_id: str, args: list[str] | None = None) -> dict:
+        """运行同步入口；15 秒硬超时，32 KiB 预览。sample 为 challenges 下的相对路径。"""
+        t = TOOLS.get(tool_id)
+        if t is None or t.kind != "sync" or (t.gate == "offensive" and not OFFENSIVE):
+            raise ValueError("unknown or unavailable sync tool")
+        return _run_sync(t, list(args or []))
+
+    @server.tool(annotations=annotations)
+    def ctf_job_start(tool_id: str, args: list[str] | None = None) -> dict:
+        """提交后台任务，立即返回 job_id；ADT_CTF_JOB_MAX 限制并发，超限返回 busy。"""
+        return submit(tool_id, list(args or []))
+
+    @server.tool(annotations=annotations)
+    def ctf_job_status(job_id: str) -> dict:
+        """查询任务状态，5 秒内返回并附尾部 8 KiB 输出。"""
+        return status(job_id)
+
+    @server.tool(annotations=annotations)
+    def ctf_job_result(job_id: str, offset: int = 0) -> dict:
+        """分页读取任务输出，单页 32 KiB。"""
+        return result(job_id, offset)
+
+
+if __name__ == "__main__":
+    sys.exit(cli(sys.argv[1:]))

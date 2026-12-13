@@ -188,6 +188,10 @@ def main():
         annotations = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
         server.tool(annotations=annotations)(adt_list_tools)
         server.tool(annotations=annotations)(adt_run_tool)
+        if os.environ.get("ADT_CTF_PROFILE") == "1":
+            sys.path.insert(0, "/usr/local/lib/adt-ctf")
+            import ctf_tools
+            ctf_tools.register(server)
         server.run(transport="stdio")
         return 0
     if args.action == "list":
