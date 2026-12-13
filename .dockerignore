@@ -1,6 +1,7 @@
 **
 !Dockerfile
 !Dockerfile.offline
+!Dockerfile.ctf
 !LICENSE
 !docker/
 docker/**
@@ -9,6 +10,8 @@ docker/**
 !docker/healthcheck.py
 !docker/mcp_relay.py
 !docker/stop-children.sh
+!docker/ctf/
+!docker/ctf/**
 !docker/licenses/ghidra-mcp.LICENSE
 !docker/licenses/ghidra-mcp.NOTICE
 !scripts/

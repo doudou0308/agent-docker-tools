@@ -1,0 +1,149 @@
+# CTF profile：分析层
+#
+# 基于核心镜像构建（核心镜像的 debian 基础已按 master pin 核验）。探针
+# docker/ctf/r2-probe.Dockerfile 不进入本文件的任何阶段；radare2 只在 ADT_CTF_R2=1
+# 时由后续独立层引入，默认镜像不含 radare2。
+#
+# 层序按变化频率排列：apt 系统包在最前，pip venv、gem、JADX、pwndbg 依次叠加，
+# 便于只改后面的候选工具时复用前面的层。每层都清理 apt lists 或 pip 缓存。
+#
+# 构建：
+#   sudo docker build -f Dockerfile.ctf -t adt-ctf:analysis .
+ARG CORE_IMAGE=agent-docker-tools:local
+FROM ${CORE_IMAGE}
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# 分析档的 unrar 来自 Debian 官方 non-free 组件。
+COPY docker/ctf/debian-nonfree.sources /etc/apt/sources.list.d/debian-nonfree.sources
+
+# 层 1：apt 系统包（19 个固定版本；python3-dev 仅在确认需要 C 编译时加入）
+RUN set -eu; \
+    apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; \
+    if command -v debconf-set-selections >/dev/null 2>&1; then \
+        echo "wireshark-common wireshark-common/install-setuid boolean false" \
+            | debconf-set-selections; \
+    fi; \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+        binwalk=2.4.3+dfsg1-2+deb13u1 \
+        foremost=1.5.7-11+b2 \
+        sleuthkit=4.12.1+dfsg-3 \
+        steghide=0.5.1-15 \
+        pngcheck=3.0.3-3 \
+        qpdf=12.2.0-1 \
+        tshark=4.4.19-0+deb13u1 \
+        gdb-multiarch=16.3-1 \
+        build-essential=12.12 \
+        cmake=3.31.6-2 \
+        ruby=1:3.3+b1 \
+        ruby-dev=1:3.3+b1 \
+        tmux=3.5a-3 \
+        hexedit=1.6-2 \
+        unrar=1:7.1.8-1 \
+        7zip=25.01+dfsg-1~deb13u2 \
+        ffmpeg=7:7.1.6-0+deb13u1 \
+        imagemagick=8:7.1.1.43+dfsg1-1+deb13u15 \
+        sox=14.4.2+git20190427-5+b3; \
+    rm -rf /var/lib/apt/lists/*
+
+# 层 2/3 使用；放在层 1 之后，避免改变索引地址时使 apt 层缓存失效。
+ARG PIP_INDEX_URL=https://pypi.org/simple
+
+# 层 2：分析 venv（volatility3 / z3-solver / Scapy / factordb-pycli）
+RUN set -eu; \
+    mkdir -p /opt/pins /opt/venvs; \
+    python3 -m venv /opt/venvs/analysis; \
+    /opt/venvs/analysis/bin/pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
+        --retries 10 --timeout 60 \
+        --report /opt/pins/analysis-report.json \
+        volatility3==2.28.0 \
+        z3-solver==4.16.0.0 \
+        scapy==2.7.0 \
+        factordb-pycli==1.3.0; \
+    /opt/venvs/analysis/bin/pip freeze --all > /opt/pins/analysis-freeze.txt
+
+# 层 3：pwn venv（Pwntools / ROPgadget / Ropper，顺序安装以避开 resolver 回溯）
+RUN set -eu; \
+    python3 -m venv /opt/venvs/pwn; \
+    /opt/venvs/pwn/bin/pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
+        --retries 10 --timeout 60 "setuptools==80.9.0" wheel; \
+    pi() { /opt/venvs/pwn/bin/pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
+        --retries 10 --timeout 60 "$@"; }; \
+    pi --report /opt/pins/pwn-report-pwntools.json pwntools==4.15.0; \
+    pi --report /opt/pins/pwn-report-ropgadget.json ROPGadget==7.7; \
+    pi --no-build-isolation --report /opt/pins/pwn-report-filebytes.json filebytes==0.10.0; \
+    pi --report /opt/pins/pwn-report-ropper.json ropper==1.13.13; \
+    /opt/venvs/pwn/bin/pip freeze --all > /opt/pins/pwn-freeze.txt
+
+# 层 4：Ruby gem（zsteg / one_gadget，含 elftools 运行时依赖）
+RUN set -eu; \
+    cd /tmp; \
+    curl -fLSs --retry 3 -o zsteg.gem https://rubygems.org/downloads/zsteg-0.2.14.gem; \
+    curl -fLSs --retry 3 -o elftools.gem https://rubygems.org/downloads/elftools-1.3.1.gem; \
+    curl -fLSs --retry 3 -o one_gadget.gem https://rubygems.org/downloads/one_gadget-1.10.0.gem; \
+    curl -fLSs --retry 3 -o bindata.gem https://rubygems.org/downloads/bindata-2.5.1.gem; \
+    curl -fLSs --retry 3 -o iostruct.gem https://rubygems.org/downloads/iostruct-0.7.0.gem; \
+    curl -fLSs --retry 3 -o prime.gem https://rubygems.org/downloads/prime-0.1.4.gem; \
+    curl -fLSs --retry 3 -o forwardable.gem https://rubygems.org/downloads/forwardable-1.4.0.gem; \
+    curl -fLSs --retry 3 -o singleton.gem https://rubygems.org/downloads/singleton-0.3.0.gem; \
+    curl -fLSs --retry 3 -o zpng.gem https://rubygems.org/downloads/zpng-0.4.6.gem; \
+    curl -fLSs --retry 3 -o rainbow.gem https://rubygems.org/downloads/rainbow-3.1.1.gem; \
+    printf '%s\n' \
+        '761ee35a8512630606946187ed1a3150c6ab30dd5e32cefe48ebb2b874190f6f  zsteg.gem' \
+        '9d46fca49a7d5e821b9c80127b19d59e8ce578bfaa17b99c8ff259222686aaf8  elftools.gem' \
+        '4bc784a6023f69c24b7b3d78ca2460bbaaea0d2cbb3f67f3c7615cc7f785107c  one_gadget.gem' \
+        '53186a1ec2da943d4cb413583d680644eb810aacbf8902497aac8f191fad9e58  bindata.gem' \
+        'e93f2ffea3b79a0e1045f0e0bd3f202368d89c53b692878e693cf50603bae49c  iostruct.gem' \
+        '4d755ebf7c2994a6f3a3fee0d072063be3fff2d4042ebff6cd5eebd4747a225e  prime.gem' \
+        'f1cd40cc9812937980e1c76f1aa053660990a7c9b6a98fc37d945468afcce838  forwardable.gem' \
+        '83ea1bca5f4aa34d00305ab842a7862ea5a8a11c73d362cb52379d94e9615778  singleton.gem' \
+        '40f4629f7dac4864662fa5cdfe7b410cc4bc8e72e271d39551f084291e64246e  zpng.gem' \
+        '039491aa3a89f42efa1d6dec2fc4e62ede96eb6acd95e52f1ad581182b79bc6a  rainbow.gem' \
+        | sha256sum -c --strict -; \
+    gem install --local --no-document ./forwardable.gem; \
+    gem install --local --no-document ./singleton.gem; \
+    gem install --local --no-document ./prime.gem; \
+    gem install --local --no-document ./rainbow.gem; \
+    gem install --local --no-document ./bindata.gem; \
+    gem install --local --no-document ./iostruct.gem; \
+    gem install --local --no-document ./zpng.gem; \
+    gem install --local --no-document ./elftools.gem; \
+    gem install --local --no-document ./one_gadget.gem; \
+    gem install --local --no-document ./zsteg.gem; \
+    gem list --local > /opt/pins/gems.txt; \
+    rm -f /tmp/*.gem
+
+# 默认指向官方 release URL，保证 CI 与他人可复现；VM 内构建时覆盖为本地服务地址
+# （release-assets.githubusercontent.com 在容器网络内被 TLS 重置）。
+ARG JADX_DOWNLOAD_URL=https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip
+# 层 5：JADX（复用核心镜像的 Java 21）
+RUN set -eu; \
+    cd /tmp; \
+    curl -fLSs --retry 3 -o jadx.zip -- "$JADX_DOWNLOAD_URL"; \
+    printf '%s\n' \
+        '1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3  jadx.zip' \
+        | sha256sum -c --strict -; \
+    mkdir -p /opt/tools/jadx; \
+    unzip -q jadx.zip -d /opt/tools/jadx; \
+    rm -f jadx.zip; \
+    ln -sf /opt/tools/jadx/bin/jadx /usr/local/bin/jadx; \
+    ln -sf /opt/tools/jadx/bin/jadx-gui /usr/local/bin/jadx-gui; \
+    jadx --version | tee /opt/pins/jadx-version.txt
+
+ARG PWNDBG_DOWNLOAD_URL=https://github.com/pwndbg/pwndbg/releases/download/2026.10.28/pwndbg_2026.10.28_amd64.deb
+# 层 6：pwndbg（官方 release deb；体积较大，放在最后）
+RUN set -eu; \
+    cd /tmp; \
+    curl -fLSs --retry 3 -o pwndbg.deb -- "$PWNDBG_DOWNLOAD_URL"; \
+    printf '%s\n' \
+        '9606564b819777af7517c1e9f9ddd0f02257e5ebc99b13c39a1ebe740c361285  pwndbg.deb' \
+        | sha256sum -c --strict -; \
+    dpkg-deb -f pwndbg.deb Depends > /opt/pins/pwndbg-depends.txt; \
+    apt-get install -y --no-install-recommends ./pwndbg.deb; \
+    rm -f pwndbg.deb; \
+    rm -rf /var/lib/apt/lists/*; \
+    ln -sf /usr/lib/pwndbg-gdb/bin/pwndbg /usr/local/bin/pwndbg; \
+    gdb --version | head -1 | tee /opt/pins/pwndbg-system-gdb.txt; \
+    pwndbg --version | head -1 | tee /opt/pins/pwndbg-version.txt
+
+ENV PATH=/opt/venvs/pwn/bin:/opt/venvs/analysis/bin:${PATH}
