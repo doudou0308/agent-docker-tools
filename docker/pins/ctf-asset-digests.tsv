@@ -24,3 +24,4 @@ ysoserial	offensive	0.0.6	ysoserial-all.jar	2c9bddd6a1a4ec66c1078ea97dacb61eb66d
 evil-winrm	offensive	4.1	evil-winrm-4.1.gem	0bfa3080129c664de4a70f01477742dddf7907ade5c502afae38269e28c4f991	evil-winrm-3.9.gem	24dfb387a9bbccdac23baea7e58eb753bd1212b5da2fed97384ff47b9fe11048	https://rubygems.org/gems/evil-winrm/versions/4.1
 httpx	offensive	1.13.1	httpx_1.13.1_linux_amd64.zip	04c90929d8b20afec1ba859036beb86277cefa91e48adeff770137c9b37a9866			https://github.com/projectdiscovery/httpx/releases/tag/v1.13.1
 katana	offensive	1.9.0	katana_1.9.0_linux_amd64.zip	143281b738bfc745469447930529c085ac84122cf5c94ed25ed54542f1a8f59f			https://github.com/projectdiscovery/katana/releases/tag/v1.9.0
+certipy-ad	offensive	5.1.0	certipy_ad-5.1.0-py3-none-any.whl	0ff0d0b78cb1d83349d3ee93fafc2c870198cd36fc59a6d40f0827fe187b5077			https://pypi.org/project/certipy-ad/5.1.0/#files
