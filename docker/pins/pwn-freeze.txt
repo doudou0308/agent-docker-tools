@@ -28,10 +28,12 @@ requests==2.34.2
 ROPGadget==7.7
 ropper==1.13.13
 rpyc==6.0.2
+setuptools==80.9.0
 six==1.17.0
 sortedcontainers==2.4.0
 tzdata==2026.6
 unicorn==2.1.2
 unix-ar==0.2.1
 urllib3==2.8.0
+wheel==0.48.0
 zstandard==0.26.0

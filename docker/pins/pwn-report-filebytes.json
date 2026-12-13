@@ -4,7 +4,7 @@
   "install": [
     {
       "download_info": {
-        "url": "https://files.pythonhosted.org/packages/d6/a7/780c7ace59667220293130cd7abdcd7ec7aebed842219d1941e350228c4e/filebytes-0.10.0.tar.gz",
+        "url": "https://pypi.tuna.tsinghua.edu.cn/packages/d6/a7/780c7ace59667220293130cd7abdcd7ec7aebed842219d1941e350228c4e/filebytes-0.10.0.tar.gz",
         "archive_info": {
           "hash": "sha256=97d1f1f4ba660d8df6c51beea36ea7185704307d54b0b5d72ce57415c9ece082",
           "hashes": {

@@ -4,7 +4,7 @@
   "install": [
     {
       "download_info": {
-        "url": "https://files.pythonhosted.org/packages/c2/46/824aaa16b28d8967de556225deaa465774f999cbfc1b90f554a91b27a638/ropper-1.13.13-py3-none-any.whl",
+        "url": "https://pypi.tuna.tsinghua.edu.cn/packages/c2/46/824aaa16b28d8967de556225deaa465774f999cbfc1b90f554a91b27a638/ropper-1.13.13-py3-none-any.whl",
         "archive_info": {
           "hash": "sha256=35b3dffa3490ddbb467cafb71f29d7fcb6620d946b7b401a54fa0614f63c0996",
           "hashes": {
