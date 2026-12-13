@@ -13,12 +13,19 @@ ARG CORE_IMAGE=agent-docker-tools:local
 FROM ${CORE_IMAGE}
 
 ARG DEBIAN_FRONTEND=noninteractive
+# 可选 apt 镜像（默认空 = 官方 deb.debian.org）；仅用于 VM 网络受限时的本地构建，
+# CI 不传该参数，仍走官方源。
+ARG APT_MIRROR=
 
 # 分析档的 unrar 来自 Debian 官方 non-free 组件。
 COPY docker/ctf/debian-nonfree.sources /etc/apt/sources.list.d/debian-nonfree.sources
 
 # 层 1：apt 系统包（19 个固定版本；python3-dev 仅在确认需要 C 编译时加入）
 RUN set -eu; \
+    if [ -n "${APT_MIRROR:-}" ]; then \
+        sed -i "s|http://deb.debian.org|${APT_MIRROR}|g" \
+            /etc/apt/sources.list.d/debian.sources; \
+    fi; \
     apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; \
     if command -v debconf-set-selections >/dev/null 2>&1; then \
         echo "wireshark-common wireshark-common/install-setuid boolean false" \

@@ -1,0 +1,33 @@
+# 同时挂接 egress 与 target（ADT_CTF_NET=both）：
+#   ADT_CTF_TARGET_NET=<已存在的靶场网络名> \
+#   docker compose -f docker-compose.yml -f compose.ctf.yml \
+#     -f compose.ctf-net.yml up -d --wait
+#
+# ADT_CTF_NET 取值与文件选择的对应关系（Compose 不支持按变量条件 attach，
+# 因此用文件选择实现；变量值只用于运行期判定与日志）：
+#
+#   off     docker-compose.yml + compose.ctf.yml
+#   egress  + compose.ctf-net-egress.yml
+#   target  + compose.ctf-net-target.yml（需 ADT_CTF_TARGET_NET）
+#   both    + compose.ctf-net.yml（本文件，需 ADT_CTF_TARGET_NET）
+#
+# 边界：egress 只提供出站路由，不发布端口；target 为 external 网络，只挂接
+# 运维显式创建的网络，且必须以 --internal 创建或关闭出站：
+#   docker network create --internal ctf-lab
+# 禁止 host 网络、NET_ADMIN 与 privileged。
+services:
+  agent:
+    networks:
+      - ctf-egress
+      - ctf-target
+
+networks:
+  ctf-egress:
+    name: "${ADT_CTF_EGRESS_NET:-adt-ctf-egress}"
+    driver: bridge
+    ipam:
+      config:
+        - subnet: "${ADT_CTF_EGRESS_SUBNET:-172.31.77.0/24}"
+  ctf-target:
+    name: "${ADT_CTF_TARGET_NET:?ADT_CTF_TARGET_NET must name an existing external network}"
+    external: true

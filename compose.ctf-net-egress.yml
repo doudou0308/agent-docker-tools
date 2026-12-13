@@ -1,0 +1,18 @@
+# 仅 egress（ADT_CTF_NET=egress）：
+#   docker compose -f docker-compose.yml -f compose.ctf.yml \
+#     -f compose.ctf-net-egress.yml up -d --wait
+#
+# 只追加一个普通 bridge 网络，提供出站路由；不发布端口，不挂宿主网络，
+# 不改变 cap_drop / no-new-privileges / 资源限制。
+services:
+  agent:
+    networks:
+      - ctf-egress
+
+networks:
+  ctf-egress:
+    name: "${ADT_CTF_EGRESS_NET:-adt-ctf-egress}"
+    driver: bridge
+    ipam:
+      config:
+        - subnet: "${ADT_CTF_EGRESS_SUBNET:-172.31.77.0/24}"

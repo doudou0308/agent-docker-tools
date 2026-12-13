@@ -1,0 +1,20 @@
+# 仅 target（ADT_CTF_NET=target）：
+#   ADT_CTF_TARGET_NET=<已存在的靶场网络名> \
+#   docker compose -f docker-compose.yml -f compose.ctf.yml \
+#     -f compose.ctf-net-target.yml up -d --wait
+#
+# 只挂接一个由运维显式创建的外部网络；不创建网络，不发布端口，
+# 不改变 cap_drop / no-new-privileges / 资源限制。
+#
+# target 网络必须以 --internal 创建，或由运维显式关闭出站路由；普通 bridge
+# 带默认 masquerade，容器会直接获得互联网出口：
+#   docker network create --internal ctf-lab
+services:
+  agent:
+    networks:
+      - ctf-target
+
+networks:
+  ctf-target:
+    name: "${ADT_CTF_TARGET_NET:?ADT_CTF_TARGET_NET must name an existing external network}"
+    external: true
