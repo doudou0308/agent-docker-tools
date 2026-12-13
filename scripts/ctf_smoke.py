@@ -9,6 +9,7 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 from unittest.mock import patch
 import zipfile
@@ -194,6 +195,80 @@ async def job_smoke(client):
     print("MCP job fixture: running → 8 KiB tail → busy → 32 KiB pages → EOF", flush=True)
 
 
+def is_error_diagnostic(line):
+    return any(marker in line.casefold() for marker in (
+        "error", "not supported", "unsupported", "invalid", "not an elf",
+        "unrecognized", "not recognized", "could not load", "no supported", "failed",
+    ))
+
+
+async def wiring_job(client, tool, sample):
+    started = await mcp_result(client, "ctf_job_start", {"tool_id": tool, "args": [sample]})
+    job_id = started.get("job_id")
+    require(job_id, f"{tool}: no job launched on the invalid fixture: {started}")
+    state = await mcp_result(client, "ctf_job_status", {"job_id": job_id})
+    deadline = time.monotonic() + 6
+    while state.get("status") == "running" and time.monotonic() < deadline:
+        await asyncio.sleep(0.25)
+        state = await mcp_result(client, "ctf_job_status", {"job_id": job_id})
+    page = await mcp_result(client, "ctf_job_result", {"job_id": job_id, "offset": 0})
+    output = page.get("output", "")
+    lines = [line for line in output.splitlines() if line.strip()]
+    diagnostic = next((line for line in lines if is_error_diagnostic(line)), "")
+    status = state.get("status")
+    exit_code = state.get("exit_code", page.get("exit_code"))
+    record = {
+        "tool": tool, "fixture": sample, "job_status": status, "exit_code": exit_code,
+        "first_output_line": lines[0] if lines else "", "diagnostic": diagnostic,
+        "eof": page.get("eof"),
+    }
+    print("WIRING " + json.dumps(record, ensure_ascii=True), flush=True)
+    require(diagnostic and page.get("eof") is True, f"{tool}: no complete tool error was captured")
+    require(state.get("tail", "").endswith(output), f"{tool}: status and result disagree")
+    require(status in {"error", "failed", "finished"}, f"{tool}: erroring process stayed {status!r}")
+    require(
+        status in {"error", "failed"} or isinstance(exit_code, int) and exit_code != 0,
+        f"{tool}: {status!r} has no structured failure state or nonzero exit code",
+    )
+
+
+async def wiring_smoke(params):
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    # The paths under test always receive this fixed ASCII file, never an ELF or libc.
+    sample = "wiring-invalid.txt"
+    (SAMPLES / sample).write_bytes(b"Plain ASCII fixture. This file is not a binary.\n")
+    failures = []
+    for tool in ("ropgadget_scan", "ropper_search", "one_gadget"):
+        with TemporaryDirectory(prefix="wiring-jobs-") as directory:
+            env = {**params.env, "ADT_CTF_JOB_DIR": directory}
+            case = StdioServerParameters(command=params.command, args=params.args, env=env)
+            async with stdio_client(case) as (read, write), ClientSession(read, write) as client:
+                await client.initialize()
+                try:
+                    if tool != "one_gadget":
+                        await wiring_job(client, tool, sample)
+                        continue
+                    reply = await mcp_result(client, "ctf_run_tool", {"tool_id": tool, "args": [sample]})
+                    lines = [line for line in reply.get("output", "").splitlines() if line.strip()]
+                    diagnostic = next((line for line in lines if is_error_diagnostic(line)), "")
+                    exit_code = reply.get("exit_code")
+                    record = {
+                        "tool": tool, "fixture": sample, "exit_code": exit_code,
+                        "first_output_line": lines[0] if lines else "", "diagnostic": diagnostic,
+                    }
+                    print("WIRING " + json.dumps(record, ensure_ascii=True), flush=True)
+                    require(
+                        diagnostic and isinstance(exit_code, int) and exit_code != 0
+                        and not reply.get("timed_out") and not reply.get("truncated"),
+                        f"{tool}: expected a captured error and nonzero exit code",
+                    )
+                except RuntimeError as error:
+                    failures.append(str(error))
+    require(not failures, "\n".join(failures))
+
+
 async def mcp_smoke():
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -215,6 +290,10 @@ async def mcp_smoke():
                 await verify(client)
             except RuntimeError as error:
                 failures.append(str(error))
+    try:
+        await wiring_smoke(params)
+    except RuntimeError as error:
+        failures.append(str(error))
     require(not failures, "\n".join(failures))
 
 
