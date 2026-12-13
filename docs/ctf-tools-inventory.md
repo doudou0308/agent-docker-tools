@@ -155,6 +155,19 @@ trixie 的包索引无候选包，沿用上游 amd64 deb 路线。Step 2 先用�
 | `tail` | 尾部 8 KiB 输出 |
 | `age_s` / `timeout` | 已运行秒数与提交时设定的超时 |
 
+#### 退出码语义
+
+`ctf_job_status.exit_code` 保真记录工具的原生退出码，不做任何修饰；是否成功由调用方结合输出判断。
+
+| 入口 | 无效输入时的退出码 | 说明 |
+| --- | --- | --- |
+| `ropgadget_scan` | 1 | ROPgadget 对无法解析的输入返回 1 |
+| `one_gadget` | 1 | 无效 ELF 或无匹配时返回 1 |
+| `ropper_search` | 0 | 上游 ropper（sashs/ropper）对无效输入仍返回 0；调用方必须结合输出判定成败 |
+
+ropper 的原生交叉验证见 `evidence/ctf-step6-rerun/step6c-ropper-native-error.log`（`native_exit_code=0`，首行为上游报错提示）。
+
+
 - 仅 rexec：沿用 `scripts/rexec.py` 默认 300 秒。
 - 仅 CLI：`docker exec -it` 交互使用，超时由调用方控制。长驻进程（chisel、evil-winrm）与交互调试（pwndbg、Gopherus、phpggc、ysoserial）不注册为工具入口，避免伪造同步语义。
 - 新增入口只在 CTF profile 注册，核心 12 个工具 ID 与 `adt_list_tools`/`adt_run_tool` 的分派逻辑不变。
