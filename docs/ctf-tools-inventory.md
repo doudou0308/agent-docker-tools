@@ -112,8 +112,8 @@ trixie 的包索引无候选包，沿用上游 amd64 deb 路线。Step 2 先用�
 | --- | --- | --- |
 | `ADT_CTF_OFFENSIVE` | `0` | 是否安装进攻档 |
 | `ADT_CTF_R2` | `0` | 是否安装 radare2 独立档 |
-| `ADT_CTF_NET` | `0` | 是否附加 `compose.ctf-net.yml` 的出口网络 |
-| `ADT_CTF_EGRESS_SUBNET` | 未设置 | `adt-ctf-egress` 的固定网段，便于审计与上游防火墙收敛 |
+| `ADT_CTF_NET` | `off` | 四值枚举 `off`/`egress`/`target`/`both`。`egress` 追加出站 bridge，`target` 追加 external 靶场网络，`both` 同时追加；非法值（含旧语义的 `0`/`1`）在渲染前 fail-fast（`docker/ctf/ctf-compose.sh` 校验后退出码 2） |
+| `ADT_CTF_EGRESS_SUBNET` | `172.31.77.0/24` | `adt-ctf-egress` 的固定网段（v3.1 冻结），与核心 `isolated`（`172.19.0.0/16`）、`default`（`172.20.0.0/16`）及 `bridge`（`172.17.0.0/16`）无重叠 |
 | `ADT_CTF_TARGET_NET` | 未设置 | 外部靶场网络的名称，仅在显式指定时挂接 |
 
 边界约定：
@@ -121,10 +121,10 @@ trixie 的包索引无候选包，沿用上游 amd64 deb 路线。Step 2 先用�
 - `adt-ctf-egress` 为普通 bridge，仅提供出站路由，不发布端口、不做端口映射、不接入宿主 LAN。
 - `adt-ctf-target` 声明为 `external: true`，只挂接运维事先创建的靶场网络；不自动挂接 `host` 网络，也不挂载 Docker socket。
 - 不使用 `network_mode: host`、`cap_add: NET_ADMIN` 或 `privileged`。chisel 与 evil-winrm 只需要普通出站 socket。
-- 运行时网络权限与安装开关分离：`ADT_CTF_OFFENSIVE=1` 不会自动打开网络，仍需 `ADT_CTF_NET=1`。
+- 运行时网络权限与安装开关分离：`ADT_CTF_OFFENSIVE=1` 不会自动打开网络，仍需把 `ADT_CTF_NET` 设为 `egress`/`target`/`both` 之一。
 - 进攻档只在授权的 CTF 或靶场中使用。开启网络即由操作者声明目标边界与授权范围；本项目不附带目标清单、扫描列表或利用步骤。
 
-可离线运行、默认隔离网络即可使用的条目：hashcat、john、fcrackzip、pypykatz（本地转储）、Gopherus、phpggc、ysoserial、jwt_tool（本地解析）、Pwntools、ROPgadget、Ropper、one_gadget、pwndbg。`ADT_CTF_NET=1` 只对确实需要访问远端目标的条目生效（NetExec、lsassy、masky、aardwolf、clairvoyance、XSStrike 在线模式、tplmap、httpx、katana、chisel、evil-winrm）。
+可离线运行、默认隔离网络即可使用的条目：hashcat、john、fcrackzip、pypykatz（本地转储）、Gopherus、phpggc、ysoserial、jwt_tool（本地解析）、Pwntools、ROPgadget、Ropper、one_gadget、pwndbg。`ADT_CTF_NET` 非 `off` 时只对确实需要访问远端目标的条目生效（NetExec、lsassy、masky、aardwolf、clairvoyance、XSStrike 在线模式、tplmap、httpx、katana、chisel、evil-winrm）。
 
 ### MCP 映射与超时
 
