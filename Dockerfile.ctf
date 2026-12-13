@@ -159,3 +159,74 @@ COPY --chmod=0755 docker/adt_tools.py /usr/local/bin/adt-tools
 RUN ln -sf /usr/local/lib/adt-ctf/ctf_tools.py /usr/local/bin/ctf-tools
 
 ENV PATH=/opt/venvs/pwn/bin:/opt/venvs/analysis/bin:${PATH}
+
+# 层 8：进攻档（ADT_CTF_OFFENSIVE=1 才安装；默认 0 时该层为空，零增量）
+ARG ADT_CTF_OFFENSIVE=0
+ARG CTF_CHISEL_URL=https://github.com/jpillora/chisel/releases/download/v1.12.0/chisel_1.12.0_linux_amd64.gz
+ARG CTF_HTTPX_URL=https://github.com/projectdiscovery/httpx/releases/download/v1.13.1/httpx_1.13.1_linux_amd64.zip
+ARG CTF_KATANA_URL=https://github.com/projectdiscovery/katana/releases/download/v1.9.0/katana_1.9.0_linux_amd64.zip
+ARG CTF_YSOSERIAL_URL=https://github.com/frohoff/ysoserial/releases/download/v0.0.6/ysoserial-all.jar
+RUN set -eu; \
+    if [ "${ADT_CTF_OFFENSIVE:-0}" != "1" ]; then \
+        echo "ADT_CTF_OFFENSIVE=0: offensive layer skipped, zero delta"; \
+        exit 0; \
+    fi; \
+    apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+        hashcat=6.2.6+ds2-1 john=1.9.0-2 fcrackzip=1.0-12; \
+    rm -rf /var/lib/apt/lists/*; \
+    python3 -m venv /opt/venvs/offensive; \
+    /opt/venvs/offensive/bin/pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
+        impacket==0.13.1 pypykatz==0.6.13 lsassy==3.1.16 masky==0.2.1 \
+        aardwolf==0.2.17 clairvoyance==2.5.5; \
+    cd /tmp; \
+    curl -fLSs --retry 3 -o nxc.tar.gz https://codeload.github.com/Pennyw0rth/NetExec/tar.gz/c7dc286ba65daf10402cdc470e531b84e6d3d911; \
+    printf '%s\n' 'e6b19598554792dffb32ae9da888439e77d9af7824c3b2bd97f8182cd73b13c7  nxc.tar.gz' | sha256sum -c --strict -; \
+    mkdir -p nxc-src && tar -xzf nxc.tar.gz -C nxc-src --strip-components=1; \
+    /opt/venvs/offensive/bin/pip install --no-cache-dir --index-url "$PIP_INDEX_URL" ./nxc-src; \
+    rm -rf nxc-src nxc.tar.gz; \
+    gem install --no-document evil-winrm -v 4.1; \
+    curl -fLSs --retry 3 -o chisel.gz -- "$CTF_CHISEL_URL"; \
+    printf '%s\n' 'f3f180f1d93aa72cce4e6386f98cc06569a0146fbd65eb4423cf83e6434bcfe6  chisel.gz' | sha256sum -c --strict -; \
+    gunzip -c chisel.gz > /usr/local/bin/chisel && chmod +x /usr/local/bin/chisel; \
+    curl -fLSs --retry 3 -o httpx.zip -- "$CTF_HTTPX_URL"; \
+    printf '%s\n' '04c90929d8b20afec1ba859036beb86277cefa91e48adeff770137c9b37a9866  httpx.zip' | sha256sum -c --strict -; \
+    mkdir -p /opt/tools/httpx && unzip -q httpx.zip -d /opt/tools/httpx && ln -sf /opt/tools/httpx/httpx /usr/local/bin/httpx; \
+    curl -fLSs --retry 3 -o katana.zip -- "$CTF_KATANA_URL"; \
+    printf '%s\n' '143281b738bfc745469447930529c085ac84122cf5c94ed25ed54542f1a8f59f  katana.zip' | sha256sum -c --strict -; \
+    mkdir -p /opt/tools/katana && unzip -q katana.zip -d /opt/tools/katana && ln -sf /opt/tools/katana/katana /usr/local/bin/katana; \
+    curl -fLSs --retry 3 -o /opt/tools/ysoserial-all.jar -- "$CTF_YSOSERIAL_URL"; \
+    printf '%s\n' '2c9bddd6a1a4ec66c1078ea97dacb61eb66d1c41aec7b6d21e3c72214ce170f1  /opt/tools/ysoserial-all.jar' | sha256sum -c --strict -; \
+    curl -fLSs --retry 3 -o xsstrike.tar.gz https://codeload.github.com/s0md3v/XSStrike/tar.gz/65dd68ae9051ce7cecf3be23fbda6e329d8580af; \
+    printf '%s\n' 'df7445809d2bd484f532539b65e2d88737646c9fb56dab696cd86041a410cb81  xsstrike.tar.gz' | sha256sum -c --strict -; \
+    mkdir -p /opt/tools/XSStrike && tar -xzf xsstrike.tar.gz -C /opt/tools/XSStrike --strip-components=1; \
+    curl -fLSs --retry 3 -o gopherus.tar.gz https://codeload.github.com/tarunkant/Gopherus/tar.gz/90a2fd5799342bbd493966ed95ed2489068ea568; \
+    printf '%s\n' '76736e556b3c6ab4d1e0b0db3dc92f9f0c512cfa567c3fc31bdd7203903f883d  gopherus.tar.gz' | sha256sum -c --strict -; \
+    mkdir -p /opt/tools/Gopherus && tar -xzf gopherus.tar.gz -C /opt/tools/Gopherus --strip-components=1; \
+    curl -fLSs --retry 3 -o tplmap.tar.gz https://codeload.github.com/epinna/tplmap/tar.gz/93205469a736f6f6cc2af7b4caf571d30c249c17; \
+    printf '%s\n' '7942738021b5b6255a2860a0251467ec2ad85de910f647645fd06cf069f27b01  tplmap.tar.gz' | sha256sum -c --strict -; \
+    mkdir -p /opt/tools/tplmap && tar -xzf tplmap.tar.gz -C /opt/tools/tplmap --strip-components=1; \
+    curl -fLSs --retry 3 -o phpggc.tar.gz https://codeload.github.com/ambionics/phpggc/tar.gz/f8aebde3a1abb88b02042fd12a71b4c61d6cfe2c; \
+    printf '%s\n' '566d9f270585de42effc5e407070c0c815fefc30bb8842595e7367b37cc1eeba  phpggc.tar.gz' | sha256sum -c --strict -; \
+    mkdir -p /opt/tools/phpggc && tar -xzf phpggc.tar.gz -C /opt/tools/phpggc --strip-components=1; \
+    curl -fLSs --retry 3 -o jwt_tool.tar.gz https://codeload.github.com/ticarpi/jwt_tool/tar.gz/3bc7407cf2222d6a821dcc19c776e5a1b1cb9a9b; \
+    mkdir -p /opt/tools/jwt_tool && tar -xzf jwt_tool.tar.gz -C /opt/tools/jwt_tool --strip-components=1; \
+    /opt/venvs/offensive/bin/pip install --no-cache-dir --index-url "$PIP_INDEX_URL" termcolor cprint pycryptodomex requests ratelimit; \
+    rm -f /tmp/*.gz /tmp/*.zip /tmp/*.tar.gz; \
+    hashcat --version | head -1; john --list=build-info 2>/dev/null | head -2 || john --version | head -1; \
+    chisel --version | head -1; httpx -version 2>&1 | head -1; katana -version 2>&1 | head -1
+
+# 层 9：radare2 独立档（ADT_CTF_R2=1 才安装；默认空层）
+ARG ADT_CTF_R2=0
+ARG CTF_R2_DEB_URL=https://github.com/radareorg/radare2/releases/download/6.2.6/radare2_6.2.6_amd64.deb
+RUN set -eu; \
+    if [ "${ADT_CTF_R2:-0}" != "1" ]; then \
+        echo "ADT_CTF_R2=0: radare2 layer skipped, zero delta"; \
+        exit 0; \
+    fi; \
+    apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update; \
+    curl -fLSs --retry 3 -o /tmp/radare2.deb -- "$CTF_R2_DEB_URL"; \
+    printf '%s\n' '0dddf90e217e38a6a658881b9ec7e217198487c75b7f82a332b3cbd30834636f  /tmp/radare2.deb' | sha256sum -c --strict -; \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends /tmp/radare2.deb; \
+    rm -f /tmp/radare2.deb; rm -rf /var/lib/apt/lists/*; \
+    rabin2 -v | head -3
