@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       size_metadata:
-        description: 'Optional JSON measurements for the core and three CTF profiles'
+        description: 'Kali VM size JSON for core, default, R2, and optional offensive'
         required: false
         type: string
 
@@ -151,14 +151,20 @@ jobs:
           supplied = os.environ.get("PROFILE_SIZES", "").strip()
           if supplied:
               images = json.loads(supplied)
-              if not isinstance(images, dict) or set(images) != set(profiles):
-                  raise ValueError("size_metadata requires exactly the core and three CTF profiles")
-              for label in profiles:
-                  validate(label, images[label])
+              required = {"core", "ctf-default", "ctf-r2"}
+              if not isinstance(images, dict) or not required <= images.keys() <= set(profiles):
+                  raise ValueError("size_metadata requires core, ctf-default, and ctf-r2 with optional ctf-offensive")
+              validate("core", images["core"])
               for label in profiles[1:]:
-                  if images[label].get("base_id") != images["core"]["id"]:
+                  if label not in images:
+                      continue
+                  image = images[label]
+                  validate(label, image)
+                  if image.get("base_id") != images["core"]["id"]:
                       raise ValueError(f"{label}: declared base_id must match the supplied core")
-              source = f"Supplied measurements. This run built core `{current_core['id']}` separately."
+              if "ctf-offensive" in images and images["ctf-offensive"].get("source") != "local-measured":
+                  raise ValueError("ctf-offensive: expected source local-measured")
+              source = f"Kali VM measurements. This run measured core `{current_core['id']}` separately."
           else:
               images = {"core": current_core}
               source = "The current CI core provides the baseline. CTF profiles are unmeasured."
@@ -169,19 +175,20 @@ jobs:
               "",
               source,
               "",
-              "| Profile | Image ID | RootFS layers | Bytes | Delta from core (bytes) |",
-              "| --- | --- | ---: | ---: | ---: |",
+              "| Profile | Image ID | RootFS layers | Bytes | Delta from core (bytes) | Source |",
+              "| --- | --- | ---: | ---: | ---: | --- |",
           ]
+          measurement = "local-measured" if supplied else "CI"
           for label in profiles:
               if label in images:
                   image = images[label]
                   delta = image["bytes"] - baseline
                   lines.append(
                       f"| {label} | `{image['id']}` | {image['rootfs_layers']} | "
-                      f"{image['bytes']:,} | {delta:,} |"
+                      f"{image['bytes']:,} | {delta:,} | {measurement} |"
                   )
               else:
-                  lines.append(f"| {label} | Unmeasured | — | — | — |")
+                  lines.append(f"| {label} | Unmeasured | — | — | — | — |")
 
           lines.extend(["", "History entries are ordered oldest first and include zero-byte metadata."])
           for label in profiles:
