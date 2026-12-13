@@ -37,7 +37,7 @@ RUN set -eu; \
     unzip -q mcp.zip -d /opt/tools/ghidra-mcp; \
     ln -s GhidraMCP/lib/GhidraMCP-7.0.0.jar /opt/tools/ghidra-mcp/GhidraMCP.jar; \
     python3 -m venv /opt/tools/ghidra-mcp/venv; \
-    /opt/tools/ghidra-mcp/venv/bin/pip install --no-cache-dir --index-url "$PIP_INDEX_URL" 'mcp==1.28.1' "./$wheel"; \
+    /opt/tools/ghidra-mcp/venv/bin/pip install --no-cache-dir --index-url "$PIP_INDEX_URL" 'mcp==1.28.1' 'pydantic==2.11.10' 'pydantic-core==2.33.2' "./$wheel"; \
     rm -rf "$workdir"
 
 # Keep the Ghidra download layer reusable when the native toolbox changes.
