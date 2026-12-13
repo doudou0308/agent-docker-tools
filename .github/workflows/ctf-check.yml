@@ -381,3 +381,104 @@ jobs:
           '
           docker history --format '{{.Size}}' adt-ctf-default-ci:local | head -2 | grep -qx '0B'
           docker history --format '{{.Size}}' adt-ctf-default-ci:local | head -3 | grep -qx '0B'
+
+  default-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+      DEFAULT_IMAGE: adt-ctf-default-ci:local
+    outputs:
+      sizes: ${{ steps.measure.outputs.sizes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - name: Build core then the default profile
+        run: |
+          docker build --pull --progress plain --tag "$CORE_IMAGE" .
+          docker build --progress plain --file Dockerfile.ctf \
+            --build-arg CORE_IMAGE="$CORE_IMAGE" --tag "$DEFAULT_IMAGE" .
+      - name: Measure the default image
+        id: measure
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import subprocess
+
+          def output(*argv):
+              return subprocess.check_output(argv, text=True).strip()
+
+          def measure(ref):
+              image = json.loads(output("docker", "image", "inspect", ref))[0]
+              api = output("docker", "version", "--format", "{{.Server.APIVersion}}")
+              context = output("docker", "context", "inspect", "--format", '{{(index .Endpoints "docker").Host}}')
+              socket_path = context.removeprefix("unix://")
+              history_url = f"http://localhost/v{api}/images/{image['Id']}/history"
+              history = json.loads(output("curl", "--fail", "--silent", "--show-error", "--unix-socket", socket_path, history_url))
+              return image, [entry["Size"] for entry in reversed(history)]
+
+          core, _ = measure(os.environ["CORE_IMAGE"])
+          image, history_sizes = measure(os.environ["DEFAULT_IMAGE"])
+          report = {
+              "id": image["Id"],
+              "base_id": core["Id"],
+              "bytes": image["Size"],
+              "rootfs_layers": len(image["RootFS"]["Layers"]),
+              "history_sizes": history_sizes,
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              print("sizes=" + json.dumps(report, separators=(",", ":")), file=handle)
+          PYTHON
+
+  default-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+      PROFILES_DIR: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - name: Build core and the default profile, tag for compose
+        run: |
+          docker build --pull --progress plain --tag "$CORE_IMAGE" .
+          docker build --progress plain --file Dockerfile.ctf \
+            --build-arg CORE_IMAGE="$CORE_IMAGE" --tag adt-ctf:local .
+      - name: Start the default profile with the core network
+        run: |
+          ADT_CTF_NET=off bash docker/ctf/ctf-compose.sh up -d --no-build --wait --wait-timeout 900
+      - name: Default profile smoke (cli)
+        run: python3 scripts/ctf_smoke.py --level cli
+      - name: Default profile smoke (mcp)
+        run: python3 scripts/ctf_smoke.py --level mcp
+      - name: Isolation and 19 entries
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import subprocess
+
+          def output(*argv):
+              return subprocess.check_output(argv, text=True).strip()
+
+          agent = json.loads(output("docker", "inspect", "agent-docker-tools"))[0]
+          networks = agent["NetworkSettings"]["Networks"]
+          assert list(networks) == ["agent-docker-tools_isolated"], networks
+          isolated = json.loads(output("docker", "network", "inspect", "agent-docker-tools_isolated"))[0]
+          assert isolated["Internal"] is True
+          core = output("docker", "exec", "agent-docker-tools", "sh", "-c", "adt-tools list | grep -c '\"id\"'")
+          ctf = output("docker", "exec", "agent-docker-tools", "sh", "-c", "ctf-tools list | grep -c '\"id\"'")
+          assert core == "12" and ctf == "7", (core, ctf)
+          print("entries=19 networks=isolated")
+          PYTHON
+      - name: Wiring error path and 15 s sync contract
+        run: |
+          docker exec agent-docker-tools sh -c '
+          set -eu
+          /opt/venvs/pwn/bin/python -c "import sys; sys.path.insert(0, "/usr/local/lib/adt-ctf"); import ctf_tools; assert ctf_tools.SYNC_TIMEOUT == 15"
+          out=$(ctf-tools run binwalk_scan missing.bin 2>&1 || true)
+          printf "%s" "$out" | grep -q "sample not found"
+          echo "wiring-ok sync-timeout=15"
+          '
+      - name: Restore off and stop the profile
+        if: always()
+        run: |
+          ADT_CTF_NET=off bash docker/ctf/ctf-compose.sh down || true
