@@ -431,7 +431,8 @@ jobs:
           gunzip -c core-image.tar.gz | docker load
           docker image inspect "$CORE_IMAGE" >/dev/null
       - name: Build the default image
-        run: docker build --progress plain --file Dockerfile.ctf \
+        run: |
+          docker build --progress plain --file Dockerfile.ctf \
             --build-arg CORE_IMAGE="$CORE_IMAGE" --tag adt-ctf-default-ci:local .
       - name: Default profile stays at 19 entries with empty gated layers
         run: |
@@ -463,7 +464,8 @@ jobs:
           gunzip -c core-image.tar.gz | docker load
           docker image inspect "$CORE_IMAGE" >/dev/null
       - name: Build the default profile
-        run: docker build --provenance=false --sbom=false --progress plain --file Dockerfile.ctf \
+        run: |
+          docker build --provenance=false --sbom=false --progress plain --file Dockerfile.ctf \
             --build-arg CORE_IMAGE="$CORE_IMAGE" --tag "$DEFAULT_IMAGE" .
       - name: Measure the default image
         id: measure
@@ -515,7 +517,8 @@ jobs:
           gunzip -c core-image.tar.gz | docker load
           docker image inspect "$CORE_IMAGE" >/dev/null
       - name: Build the default profile for compose
-        run: docker build --progress plain --file Dockerfile.ctf \
+        run: |
+          docker build --progress plain --file Dockerfile.ctf \
             --build-arg CORE_IMAGE="$CORE_IMAGE" --tag adt-ctf:local .
       - name: Start the default profile with the core network
         run: |
