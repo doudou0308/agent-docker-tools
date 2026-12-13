@@ -13,6 +13,11 @@ on:
       - 'docker-compose.yml'
       - 'scripts/sample_info.py'
   workflow_dispatch:
+    inputs:
+      size_metadata:
+        description: 'Optional JSON measurements for the core and three CTF profiles'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -111,27 +116,81 @@ jobs:
     timeout-minutes: 5
     env:
       CORE_SIZES: ${{ needs.core-build.outputs.sizes }}
+      PROFILE_SIZES: ${{ inputs.size_metadata }}
     steps:
-      - name: Report core layer sizes
+      - name: Report image and layer sizes
         run: |
           python3 - <<'PYTHON'
           import json
           import os
           from pathlib import Path
+          import re
 
-          core = json.loads(os.environ["CORE_SIZES"])
+          profiles = ("core", "ctf-default", "ctf-offensive", "ctf-r2")
+
+          def validate(label, image):
+              if not isinstance(image, dict):
+                  raise ValueError(f"{label}: expected an image metadata object")
+              image_id = image.get("id")
+              if not isinstance(image_id, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id):
+                  raise ValueError(f"{label}: expected a full Docker image ID")
+              total = image.get("bytes")
+              if type(total) is not int or total < 0:
+                  raise ValueError(f"{label}: expected a nonnegative integer byte count")
+              filesystem = image.get("rootfs_layers")
+              history = image.get("history_sizes")
+              if (
+                  type(filesystem) is not int or filesystem < 1
+                  or not isinstance(history, list) or len(history) < filesystem
+                  or any(type(size) is not int or size < 0 for size in history)
+              ):
+                  raise ValueError(f"{label}: invalid root filesystem or layer history sizes")
+
+          current_core = json.loads(os.environ["CORE_SIZES"])
+          validate("CI core", current_core)
+          supplied = os.environ.get("PROFILE_SIZES", "").strip()
+          if supplied:
+              images = json.loads(supplied)
+              if not isinstance(images, dict) or set(images) != set(profiles):
+                  raise ValueError("size_metadata requires exactly the core and three CTF profiles")
+              for label in profiles:
+                  validate(label, images[label])
+              for label in profiles[1:]:
+                  if images[label].get("base_id") != images["core"]["id"]:
+                      raise ValueError(f"{label}: declared base_id must match the supplied core")
+              source = f"Supplied measurements. This run built core `{current_core['id']}` separately."
+          else:
+              images = {"core": current_core}
+              source = "The current CI core provides the baseline. CTF profiles are unmeasured."
+
+          baseline = images["core"]["bytes"]
           lines = [
-              "## Core image size",
+              "## Image sizes",
               "",
-              f"- Image ID `{core['id']}`",
-              f"- Total {core['bytes']:,} bytes across {core['rootfs_layers']} root filesystem layers",
-              "- History entries are ordered oldest first and include zero-byte metadata.",
+              source,
               "",
-              "| History entry | Bytes |",
-              "| ---: | ---: |",
+              "| Profile | Image ID | RootFS layers | Bytes | Delta from core (bytes) |",
+              "| --- | --- | ---: | ---: | ---: |",
           ]
-          for index, size in enumerate(core["history_sizes"], 1):
-              lines.append(f"| {index} | {size:,} |")
+          for label in profiles:
+              if label in images:
+                  image = images[label]
+                  delta = image["bytes"] - baseline
+                  lines.append(
+                      f"| {label} | `{image['id']}` | {image['rootfs_layers']} | "
+                      f"{image['bytes']:,} | {delta:,} |"
+                  )
+              else:
+                  lines.append(f"| {label} | Unmeasured | — | — | — |")
+
+          lines.extend(["", "History entries are ordered oldest first and include zero-byte metadata."])
+          for label in profiles:
+              if label not in images:
+                  continue
+              lines.extend(["", f"### {label} layer sizes", "", "| History entry | Bytes |", "| ---: | ---: |"])
+              for index, size in enumerate(images[label]["history_sizes"], 1):
+                  lines.append(f"| {index} | {size:,} |")
+
           report = "\n".join(lines) + "\n"
           print(report, end="")
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(report, encoding="utf-8")
