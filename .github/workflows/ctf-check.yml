@@ -1,4 +1,4 @@
-name: CTF isolation checks
+name: CTF isolation and core build
 
 on:
   pull_request:
@@ -6,8 +6,12 @@ on:
       - '.github/workflows/ctf-check.yml'
       - 'scripts/ctf_smoke.py'
       - 'compose.ctf*.yml'
-      - 'docker/ctf/ctf-compose.sh'
+      - 'Dockerfile'
+      - 'Dockerfile.ctf'
+      - '.dockerignore'
+      - 'docker/**'
       - 'docker-compose.yml'
+      - 'scripts/sample_info.py'
   workflow_dispatch:
 
 permissions:
@@ -60,3 +64,75 @@ jobs:
               exit 1
             fi
           done
+
+  core-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+    outputs:
+      sizes: ${{ steps.measure.outputs.sizes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - name: Build the core image from scratch
+        run: docker build --pull --no-cache --progress plain --tag "$CORE_IMAGE" .
+      - name: Measure the core image
+        id: measure
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import subprocess
+
+          def output(*argv):
+              return subprocess.check_output(argv, text=True).strip()
+
+          image = json.loads(output("docker", "image", "inspect", os.environ["CORE_IMAGE"]))[0]
+          api = output("docker", "version", "--format", "{{.Server.APIVersion}}")
+          context = output("docker", "context", "inspect", "--format", '{{(index .Endpoints "docker").Host}}')
+          socket_path = context.removeprefix("unix://")
+          if socket_path == context:
+              raise RuntimeError("Layer measurement requires a local Docker socket")
+          history_url = f"http://localhost/v{api}/images/{image['Id']}/history"
+          history = json.loads(output("curl", "--fail", "--silent", "--show-error", "--unix-socket", socket_path, history_url))
+          report = {
+              "id": image["Id"],
+              "bytes": image["Size"],
+              "rootfs_layers": len(image["RootFS"]["Layers"]),
+              "history_sizes": [entry["Size"] for entry in reversed(history)],
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              print("sizes=" + json.dumps(report, separators=(",", ":")), file=handle)
+          PYTHON
+
+  layer-sizes:
+    needs: core-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CORE_SIZES: ${{ needs.core-build.outputs.sizes }}
+    steps:
+      - name: Report core layer sizes
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+
+          core = json.loads(os.environ["CORE_SIZES"])
+          lines = [
+              "## Core image size",
+              "",
+              f"- Image ID `{core['id']}`",
+              f"- Total {core['bytes']:,} bytes across {core['rootfs_layers']} root filesystem layers",
+              "- History entries are ordered oldest first and include zero-byte metadata.",
+              "",
+              "| History entry | Bytes |",
+              "| ---: | ---: |",
+          ]
+          for index, size in enumerate(core["history_sizes"], 1):
+              lines.append(f"| {index} | {size:,} |")
+          report = "\n".join(lines) + "\n"
+          print(report, end="")
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(report, encoding="utf-8")
+          PYTHON
