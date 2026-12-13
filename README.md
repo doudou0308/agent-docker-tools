@@ -134,6 +134,10 @@ cat ctf-solutions/hello.json
 
 断网的 Linux amd64 机器可以直接导入发布页提供的镜像归档，镜像已包含报告程序。校验、导入和批量报告命令见[核心版说明](docs/core-release.md#在断网机器导入离线镜像)。
 
+## 可选 CTF Profile
+
+CTF profile 在核心镜像上添加本地二进制、固件、图片和 Android 样本分析工具，默认使用内部隔离网络。启用步骤、网络模式、执行限额和依赖许可见[CTF Profile 说明](docs/ctf-profile.md)。
+
 ## 连接 IDE 和 DSH
 
 ### 直接调用容器工具

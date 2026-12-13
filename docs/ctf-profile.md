@@ -1,0 +1,80 @@
+# 可选 CTF Profile
+
+CTF profile 从核心 Debian 13 镜像派生，沿用核心的 Ghidra、GhidraMCP、entrypoint 和 healthcheck。默认档用于本地样本分析，包括归档、固件签名、图片、Android 字节码和离线抓包。版本、校验值与接口契约见[工具清单](ctf-tools-inventory.md)，第三方条款见[许可清单](../docker/licenses/ctf/README.md)。
+
+## 启用默认分析档
+
+先在仓库根目录构建核心，再加载 CTF overlay。以下命令使用默认隔离网络。
+
+~~~sh
+docker compose build agent
+ADT_CTF_NET=off docker compose -f docker-compose.yml -f compose.ctf.yml build agent
+ADT_CTF_NET=off docker compose -f docker-compose.yml -f compose.ctf.yml up -d --wait
+~~~
+
+| 构建设置 | 默认 | 作用 |
+| --- | --- | --- |
+| `CORE_IMAGE` | `agent-docker-tools:local` | 为 CTF 派生镜像指定核心基础镜像 |
+| `ADT_CTF_OFFENSIVE` | `0` | 选装工具层的安装开关，与运行时网络权限独立 |
+| `ADT_CTF_R2` | `0` | radare2 独立层的安装开关，与运行时网络权限独立 |
+
+约 2 GiB 内存的主机可在 `.env` 中设置以下上限，给 JVM 和 MCP 进程预留空间。
+
+~~~dotenv
+ADT_GHIDRA_MEM=768m
+ADT_MEM_LIMIT=1500m
+~~~
+
+在小内存主机上依次完成启动检查、停止 Compose 服务和独立自检，避免两个 JVM 同时占用内存。
+
+## 网络模式 v3.1
+
+`ADT_CTF_NET` 默认是 `off`。四种模式均保留核心内部网络。
+
+| 值 | 出口网络 | 靶场网络 |
+| --- | --- | --- |
+| `off` | 无。容器只有内部隔离网络 | 无 |
+| `egress` | 专用 egress bridge，可出网 | 无 |
+| `target` | 无 | 预先存在的外部 internal bridge |
+| `both` | 专用 egress bridge，可出网 | 预先存在的外部 internal bridge |
+
+`ADT_CTF_EGRESS_SUBNET` 仅在 `egress` 和 `both` 生效，默认 `172.31.77.0/24`。这两个模式的出网能力来自专用 egress 网络。
+
+`ADT_CTF_TARGET_NET` 仅在 `target` 和 `both` 必填，其他模式忽略该设置。靶场网络由运维提前通过 `docker network create --internal` 创建，并以 external 网络引用。普通 bridge 的 masquerade 已在 Kali 实测中造成外网可达，`Internal=true` 是接受靶场网络的条件。可用 `docker network inspect` 核对实际属性。Step 6 的 CLI smoke 将在 `target` 或 `both` 下验证这一条件。
+
+通过仓库的 [Compose 校验入口](../docker/ctf/ctf-compose.sh) 渲染时，遇到非法值立即报错，包括旧数字 `0` 和 `1`。迁移时请将旧 `0` 改为 `off`、旧 `1` 改为 `both`。这两个对照用于迁移说明。任何模式均禁止 host 网络、`NET_ADMIN` 和 `privileged`。软件安装和网络选择各自生效。
+
+## 工具执行和超时
+
+`adt_run_tool` 的同步调用上限为 15 秒，输出预览上限为 32 KiB。返回结果中的超时和截断字段应纳入判定。v3.2 默认入口矩阵为 19 个工具 ID，由 12 个核心 ID 和 7 个分析档 ID 组成。新增的默认 ID 包含 `ropgadget_scan` 和 `ropper_search`。入口级行为以 Step 4 合流验证为准。
+
+| 路径 | 时间预算与输出 |
+| --- | --- |
+| 同步 MCP | 15 秒，输出预览最多 32 KiB |
+| 后台作业 | 提交预算最多 5 秒，返回作业 ID。`ADT_CTF_JOB_TIMEOUT` 默认 900 秒，允许 60–3600 秒 |
+| 作业状态与结果 | 状态预算最多 5 秒，输出尾部最多 8 KiB。结果按页读取，每次最多 32 KiB |
+| `scripts/rexec.py` | 默认 300 秒，受调用方配置控制 |
+| 交互 CLI | 由调用方控制，适用于交互调试和耗时本地分析 |
+
+v3.2 的作业根目录为容器内 `/tmp/adt-ctf-jobs`，按作业 ID 存放状态和输出。`ADT_CTF_JOB_MAX` 默认允许 1 个后台任务，超出并发限额时返回 busy。仅保留最近 5 个作业，含新任务。重启服务后历史作业和输出丢失。核心 Compose 的隔离和能力限制适用于上述路径。
+
+## 调试器和 radare2
+
+Pwndbg `2026.10.28` 的便携包携带 GNU GDB `18.1`。系统 apt 提供 `gdb-multiarch 16.3`，两者有独立入口和运行时。Pwndbg 的调试会话使用自带 GDB，常规多架构调试使用系统 `gdb-multiarch`。需要 ptrace 的本地调试遵循[核心版调试说明](core-release.md#ide-和调试)。
+
+radare2 `6.1.6–6.2.6` 受 CVE-2026-145173 影响。不受信任的 RPRJ 项目可能触发命令执行。独立档仅限可信本地二进制的交互式静态分析，输入边界排除 RPRJ 项目、外部映射和 URI。默认分析档关闭该层，MCP 入口也排除该层。使用不受信任样本前须核实所用发布版包含修复。[Debian 安全跟踪器](https://security-tracker.debian.org/tracker/CVE-2026-145173) · [上游公告](https://github.com/radareorg/radare2/security/advisories/GHSA-cgg8-43mg-rp6h)
+
+## 镜像体积和复现
+
+以下为 2026-12-13 在 Kali VM 通过 `docker image inspect` 读取的本地值。体积为未压缩镜像大小，包含继承的核心层。
+
+| 镜像 | 镜像 ID 前缀 | 字节 | GiB | 层数 |
+| --- | --- | ---: | ---: | ---: |
+| 核心 | `dd428ac7` | 1,567,654,332 | 1.46 | 15 |
+| `adt-ctf:local` 分析档 | `e30b09e1` | 3,774,058,194 | 3.51 | 25 |
+
+`09188da5` 和 `ab07ee3a` 是旧分析镜像，历史数据留在 VM 的 `evidence/ctf-build/`。当前 CLI 验证以 `adt-ctf:local` 的现标签为准。完整的复现以对应提交的 CI 干净构建日志、分层大小和镜像检查数据为准。VM 记录中，成功的构建复用了缓存，干净构建曾受下载网络限制。构建输入和安装报告见[固定资产与依赖](../docker/pins/README.md)。选装层的体积需由对应构建结果补录。
+
+## 规格变更记录
+
+2026-12-13，inventory 中的 `ADT_CTF_NET=0/1` 判定为 drift，本文依监督裁决 v3 修正为四值，并按 v3.1 更新默认 egress 网段和靶场网络的 internal 条件。清单比对基线为 `76a4ffe`，v3.1 修正见 `40ec2ce`，v3.2 修正见 `e2396f9`。v3.2 进一步冻结默认 19 个工具 ID、作业根目录和保留语义。合流时核对这些条款和靶场网络属性。
