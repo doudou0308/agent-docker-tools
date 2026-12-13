@@ -258,6 +258,7 @@ jobs:
           PYTHON
 
   r2-build:
+    needs: [core-build]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -319,6 +320,7 @@ jobs:
           docker run --rm --entrypoint sh "$R2_IMAGE" -c 'rabin2 -v | head -1' | grep -F '6.2.6'
 
   offensive-build:
+    needs: [core-build]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -414,6 +416,7 @@ jobs:
           '
 
   offensive-smoke-default:
+    needs: [core-build]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -442,6 +445,7 @@ jobs:
           docker history --format '{{.Size}}' adt-ctf-default-ci:local | head -3 | grep -qx '0B'
 
   default-build:
+    needs: [core-build]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -495,6 +499,7 @@ jobs:
           PYTHON
 
   default-smoke:
+    needs: [core-build]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
