@@ -19,6 +19,11 @@ import zlib
 SAMPLES = Path("/root/challenges")
 NETWORK_MODES = ("off", "egress", "target", "both")
 SYNC_CASES = {"binwalk_scan", "pngcheck", "zsteg_check", "checksec"}
+WIRING_EXPECTATIONS = {
+    "ropgadget_scan": (1, "[Error] Binary format not supported"),
+    "ropper_search": (0, "Please report this error on https://github.com/sashs/ropper"),
+    "one_gadget": (1, "[OneGadget] ArgumentError: Not an ELF file, expected glibc as input"),
+}
 
 
 def require(condition, detail):
@@ -239,11 +244,17 @@ def timeout_smoke():
     print(f"SYNC_TIMEOUT {elapsed:.3f}s: timed_out=true; no success exit code", flush=True)
 
 
-def is_error_diagnostic(line):
-    return any(marker in line.casefold() for marker in (
-        "error", "not supported", "unsupported", "invalid", "not an elf",
-        "unrecognized", "not recognized", "could not load", "no supported", "failed",
-    ))
+def require_wiring_diagnostic(tool, record):
+    expected_exit, expected_line = WIRING_EXPECTATIONS[tool]
+    require(
+        record["first_output_line"].strip() == expected_line,
+        f"{tool}: expected tool error {expected_line!r}, got {record['first_output_line']!r}",
+    )
+    exit_code = record["exit_code"]
+    require(
+        type(exit_code) is int and exit_code == expected_exit,
+        f"{tool}: expected exit_code={expected_exit}, got {exit_code!r}",
+    )
 
 
 async def wiring_job(client, tool, sample):
@@ -258,22 +269,18 @@ async def wiring_job(client, tool, sample):
     page = await mcp_result(client, "ctf_job_result", {"job_id": job_id, "offset": 0})
     output = page.get("output", "")
     lines = [line for line in output.splitlines() if line.strip()]
-    diagnostic = next((line for line in lines if is_error_diagnostic(line)), "")
     status = state.get("status")
     exit_code = state.get("exit_code")
     record = {
         "tool": tool, "fixture": sample, "job_status": status, "exit_code": exit_code,
-        "first_output_line": lines[0] if lines else "", "diagnostic": diagnostic,
+        "first_output_line": lines[0] if lines else "",
         "eof": page.get("eof"),
     }
     print("WIRING " + json.dumps(record, ensure_ascii=True), flush=True)
-    require(diagnostic and page.get("eof") is True, f"{tool}: no complete tool error was captured")
+    require(page.get("eof") is True, f"{tool}: tool output did not complete")
     require(state.get("tail", "").endswith(output), f"{tool}: status and result disagree")
     require(status == "finished", f"{tool}: erroring process stayed {status!r}")
-    require(
-        type(exit_code) is int and exit_code != 0,
-        f"{tool}: finished status lacks a nonzero exit_code: {exit_code!r}",
-    )
+    require_wiring_diagnostic(tool, record)
 
 
 async def wiring_smoke(params):
@@ -284,7 +291,7 @@ async def wiring_smoke(params):
     sample = "wiring-invalid.txt"
     (SAMPLES / sample).write_bytes(b"Plain ASCII fixture. This file is not a binary.\n")
     failures = []
-    for tool in ("ropgadget_scan", "ropper_search", "one_gadget"):
+    for tool in WIRING_EXPECTATIONS:
         with TemporaryDirectory(prefix="wiring-jobs-") as directory:
             env = {**params.env, "ADT_CTF_JOB_DIR": directory}
             case = StdioServerParameters(command=params.command, args=params.args, env=env)
@@ -296,18 +303,17 @@ async def wiring_smoke(params):
                         continue
                     reply = await mcp_result(client, "ctf_run_tool", {"tool_id": tool, "args": [sample]})
                     lines = [line for line in reply.get("output", "").splitlines() if line.strip()]
-                    diagnostic = next((line for line in lines if is_error_diagnostic(line)), "")
                     exit_code = reply.get("exit_code")
                     record = {
                         "tool": tool, "fixture": sample, "exit_code": exit_code,
-                        "first_output_line": lines[0] if lines else "", "diagnostic": diagnostic,
+                        "first_output_line": lines[0] if lines else "",
                     }
                     print("WIRING " + json.dumps(record, ensure_ascii=True), flush=True)
                     require(
-                        diagnostic and isinstance(exit_code, int) and exit_code != 0
-                        and not reply.get("timed_out") and not reply.get("truncated"),
-                        f"{tool}: expected a captured error and nonzero exit code",
+                        not reply.get("timed_out") and not reply.get("truncated"),
+                        f"{tool}: expected complete synchronous error output",
                     )
+                    require_wiring_diagnostic(tool, record)
                 except RuntimeError as error:
                     failures.append(str(error))
     require(not failures, "\n".join(failures))
