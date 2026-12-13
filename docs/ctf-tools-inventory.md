@@ -182,6 +182,13 @@ ropper 的原生交叉验证见 `evidence/ctf-step6-rerun/step6c-ropper-native-e
 | Yarn | dev | 仅列举 | — | — | — | 本档未规划 | 快照 199 的 `/opt/yarn-v1.22.22` |
 | PostgreSQL | dev | 仅列举 | — | — | — | 本档未规划 | dpkg `postgresql 18+290`、`postgresql-18 18.4-1` |
 
+## 未入档候选裁决（2026-12-13）
+
+- **bulk-extractor** · 排除本轮，列后续评估。trixie 候选包核对时 `packages.debian.org` 返回 403，核对未完成。已核对的发行版打包证据为 Kali non-free Git 快照 `2.1.1+git20260109.898db1-0kali3`，构建依赖包括 `libboost1.90-dev`、`libewf-dev`、`libexiv2-dev`、`libre2-dev` 和 `libsqlite3-dev`。同版上游 v2.1.1 仅提供源码资产。v2.2.0 有 Snap 和 Windows 二进制，但本轮尚未验证适用于 Debian 13 镜像的安装路径，因此未达到“发行版包或官方资产 + SHA-256 固定”的入档口径。[Kali 包版本记录](https://repo.kali.org/upstream-watch/report.html) · [v2.1.1 上游资产](https://github.com/simsong/bulk_extractor/releases/expanded_assets/v2.1.1) · [v2.2.0 上游资产](https://github.com/simsong/bulk_extractor/releases/expanded_assets/v2.2.0)
+- **RsaCtfTool** · 排除本轮，列后续评估。PyPI 的 `rsactftool` 1.1（2020-11-08）要求 Python `>=3.8,<3.9`，与 Debian 13 的 Python 3.13 不兼容。Git 路线涉及 `libgmp3-dev` 和 `libmpc-dev`，SageMath 为可选依赖。部分分析功能依赖外部服务，与默认网络隔离不兼容。[PyPI 发布元数据](https://pypi.org/project/rsactftool/1.1/#history)
+
+两项候选此前在本项目仅见于 VHDX dpkg 证据。本节补录排除裁决，后续评估以 issue 跟踪，创建 issue 待用户放行。
+
 ## 证据索引
 
 - dpkg 状态来自快照 36、49、120、139。快照 3 的 `os-release` 标识 Kali Rolling。混有其他基础层的 VHDX 通过具体的快照路径归属证据。

@@ -6,6 +6,8 @@ base: master（130fa8e）← feat/ctf-profile（534b45e）
 
 在既有 Debian 13 核心镜像上增加独立的 CTF 分析层和 Compose overlay，复用 Ghidra 12.1.4、GhidraMCP 7.0.0 及核心容器入口。默认分析档有 19 个工具 ID（12 个核心 ID 加 7 个分析 ID），offensive 选装档有 33 个工具 ID（12 加 21）。R2 由独立开关控制，仅提供 CLI。默认安装范围为分析档，`ADT_CTF_NET=off` 使容器只连接核心内部隔离网络。
 
+bulk-extractor 与 RsaCtfTool 经书面裁决排除本轮（理由见工具清单），列后续评估。
+
 ## 核心构建例外
 
 ### `d2dec9c` · 核心 Python 传递依赖
