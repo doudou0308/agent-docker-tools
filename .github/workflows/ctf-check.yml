@@ -1,0 +1,62 @@
+name: CTF isolation checks
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ctf-check.yml'
+      - 'scripts/ctf_smoke.py'
+      - 'compose.ctf*.yml'
+      - 'docker/ctf/ctf-compose.sh'
+      - 'docker-compose.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - name: Validate the smoke script and isolated default
+        run: |
+          python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("scripts/ctf_smoke.py").read_text())'
+          ADT_CTF_NET=off bash docker/ctf/ctf-compose.sh config --format json |
+            python3 -c 'import json, sys; data = json.load(sys.stdin); assert data["networks"]["isolated"]["internal"] is True; assert set(data["services"]["agent"]["networks"]) == {"isolated"}'
+          ADT_CTF_NET=off python3 scripts/ctf_smoke.py --level cli --network-only
+
+      - name: Verify target bridge requirements
+        shell: bash
+        run: |
+          set -euo pipefail
+          private="adt-ci-internal-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          public="adt-ci-bridge-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          private_id=$(docker network create --internal "$private")
+          public_id=
+          trap 'docker network rm "$private_id" >/dev/null; if [[ -n $public_id ]]; then docker network rm "$public_id" >/dev/null; fi' EXIT
+          public_id=$(docker network create "$public")
+          for mode in target both; do
+            ADT_CTF_NET="$mode" ADT_CTF_TARGET_NET="$private" \
+              python3 scripts/ctf_smoke.py --level cli --network-only
+            if output=$(ADT_CTF_NET="$mode" ADT_CTF_TARGET_NET="$public" \
+              python3 scripts/ctf_smoke.py --level cli --network-only 2>&1); then
+              echo "Accepted a non-internal bridge in $mode mode" >&2
+              exit 1
+            fi
+            printf '%s\n' "$output"
+            grep -F 'must have Internal=true' <<< "$output"
+          done
+
+      - name: Reject invalid profile network modes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in 0 1 invalid; do
+            status=0
+            ADT_CTF_NET="$mode" bash docker/ctf/ctf-compose.sh config --quiet || status=$?
+            if [[ $status -ne 2 ]]; then
+              echo "Expected exit 2 for ADT_CTF_NET=$mode, got $status" >&2
+              exit 1
+            fi
+          done

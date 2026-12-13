@@ -65,6 +65,6 @@
 
 Node.js、Yarn、PostgreSQL 为清单列举的 Dev 档工具。核心镜像的第三方许可见[核心版说明](../../../docs/core-release.md#许可证和依赖来源)。
 
-## 发布前需核对
+## 发行包许可核验
 
-- zsteg 0.2.14 的 RubyGems 和镜像 gemspec 均声明 MIT。已附通用许可全文，发布包的单独版权通知待补。
+- zsteg 0.2.14 的 RubyGems 包 SHA-256 为 `761ee35a8512630606946187ed1a3150c6ab30dd5e32cefe48ebb2b874190f6f`，与冻结清单一致。已解包检查全部 53 个文件和源码版权头，未发现独立许可或版权通知。包元数据声明 MIT，全文见 [MIT](common/MIT)。
