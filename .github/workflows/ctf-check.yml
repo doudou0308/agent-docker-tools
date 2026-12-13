@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       size_metadata:
-        description: 'Kali VM size JSON for core, default, R2, and optional offensive'
+        description: 'JSON from evidence/ctf-step7/step7b4-size-metadata.json'
         required: false
         type: string
 
@@ -111,11 +111,13 @@ jobs:
           PYTHON
 
   layer-sizes:
-    needs: [core-build, r2-build, offensive-build]
+    needs: [core-build, default-build, r2-build, offensive-build]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       CORE_SIZES: ${{ needs.core-build.outputs.sizes }}
+      DEFAULT_SIZES: ${{ needs.default-build.outputs.sizes }}
       R2_SIZES: ${{ needs.r2-build.outputs.sizes }}
       OFFENSIVE_SIZES: ${{ needs.offensive-build.outputs.sizes }}
       PROFILE_SIZES: ${{ inputs.size_metadata }}
@@ -128,7 +130,13 @@ jobs:
           from pathlib import Path
           import re
 
-          profiles = ("core", "ctf-default", "ctf-offensive", "ctf-r2")
+          profiles = ("core", "ctf-default", "ctf-r2", "ctf-offensive")
+          ci_inputs = {
+              "core": "CORE_SIZES",
+              "ctf-default": "DEFAULT_SIZES",
+              "ctf-r2": "R2_SIZES",
+              "ctf-offensive": "OFFENSIVE_SIZES",
+          }
 
           def validate(label, image):
               if not isinstance(image, dict):
@@ -148,61 +156,72 @@ jobs:
               ):
                   raise ValueError(f"{label}: invalid root filesystem or layer history sizes")
 
-          current_core = json.loads(os.environ["CORE_SIZES"])
-          validate("CI core", current_core)
+          def validate_group(images, source):
+              if images and "core" not in images:
+                  raise ValueError(f"{source}: core metadata is required")
+              for label, image in images.items():
+                  validate(f"{source} {label}", image)
+                  if source == "local-measured" and image.get("source") != source:
+                      raise ValueError(f"{label}: expected source {source}")
+              for label in images.keys() - {"core"}:
+                  base_id = images["core"]["id"]
+                  if images[label].get("base_id") != base_id:
+                      raise ValueError(
+                          f"{source} {label}: base_id {images[label].get('base_id')!r} must match core {base_id}"
+                      )
+
           supplied = os.environ.get("PROFILE_SIZES", "").strip()
-          if supplied:
-              images = json.loads(supplied)
-              required = {"core", "ctf-default", "ctf-r2"}
-              if not isinstance(images, dict) or not required <= images.keys() <= set(profiles):
-                  raise ValueError("size_metadata requires core, ctf-default, and ctf-r2 with optional ctf-offensive")
-              validate("core", images["core"])
-              for label in profiles[1:]:
-                  if label not in images:
-                      continue
-                  image = images[label]
-                  validate(label, image)
-                  if image.get("base_id") != images["core"]["id"]:
-                      raise ValueError(f"{label}: declared base_id must match the supplied core")
-              if "ctf-offensive" in images and images["ctf-offensive"].get("source") != "local-measured":
-                  raise ValueError("ctf-offensive: expected source local-measured")
-              source = f"Kali VM measurements. This run measured core `{current_core['id']}` separately."
-          else:
-              images = {"core": current_core}
-              source = "The current CI core provides the baseline. CTF profiles are unmeasured."
+          local = json.loads(supplied) if supplied else {}
+          if not isinstance(local, dict) or not local.keys() <= set(profiles):
+              raise ValueError("size_metadata must be an object keyed by core, ctf-default, ctf-r2 or ctf-offensive")
+          validate_group(local, "local-measured")
 
-          for label, env_key in (("ctf-r2", "R2_SIZES"), ("ctf-offensive", "OFFENSIVE_SIZES")):
-              raw = os.environ.get(env_key, "").strip()
-              if not raw:
-                  continue
-              image = json.loads(raw)
-              validate(label, image)
-              if image.get("base_id") != images["core"]["id"]:
-                  raise ValueError(f"{label}: CI base_id must match the CI core")
-              images[label] = image
+          ci = {}
+          for label, key in ci_inputs.items():
+              raw = os.environ.get(key, "").strip()
+              if raw:
+                  ci[label] = json.loads(raw)
+          validate_group(ci, "ci-measured")
+          if not local and not ci:
+              raise ValueError("core metadata is required from CI or the Kali VM input")
 
-          baseline = images["core"]["bytes"]
           lines = [
               "## Image sizes",
               "",
-              source,
+              "Kali VM input: `evidence/ctf-step7/step7b4-size-metadata.json`.",
+              "Each delta uses the core from the same measurement source.",
               "",
-              "| Profile | Image ID | RootFS layers | Bytes | Delta from core (bytes) | Source |",
-              "| --- | --- | ---: | ---: | ---: | --- |",
+              "| Profile | Image ID | RootFS layers | Bytes | Delta from source core (bytes) | Base image ID | Source |",
+              "| --- | --- | ---: | ---: | ---: | --- | --- |",
           ]
-          measurement = "local-measured" if supplied else "CI"
+          images = {**local, **ci}
           for label in profiles:
-              if label in images:
-                  image = images[label]
-                  delta = image["bytes"] - baseline
-                  lines.append(
-                      f"| {label} | `{image['id']}` | {image['rootfs_layers']} | "
-                      f"{image['bytes']:,} | {delta:,} | {measurement} |"
-                  )
-              else:
-                  lines.append(f"| {label} | Unmeasured | — | — | — | — |")
+              if label not in images:
+                  lines.append(f"| {label} | Unmeasured | — | — | — | — | — |")
+                  continue
+              image = images[label]
+              group, source = (ci, "ci-measured") if label in ci else (local, "local-measured")
+              delta = image["bytes"] - group["core"]["bytes"]
+              base = "—" if label == "core" else f"`{image['base_id']}`"
+              lines.append(
+                  f"| {label} | `{image['id']}` | {image['rootfs_layers']} | {image['bytes']:,} | "
+                  f"{delta:,} | {base} | {source} |"
+              )
 
-          lines.extend(["", "History entries are ordered oldest first and include zero-byte metadata."])
+          overrides = local.keys() & ci.keys()
+          if overrides:
+              lines.extend([
+                  "", "### CI measurement overrides", "",
+                  "| Profile | Old image ID | New image ID | Old source | New source |",
+                  "| --- | --- | --- | --- | --- |",
+              ])
+              for label in profiles:
+                  if label in overrides:
+                      lines.append(
+                          f"| {label} | `{local[label]['id']}` | `{ci[label]['id']}` | local-measured | ci-measured |"
+                      )
+
+          lines.extend(["", "History entries are ordered base first and include zero-byte metadata."])
           for label in profiles:
               if label not in images:
                   continue
