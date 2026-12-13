@@ -223,7 +223,7 @@ RUN set -eu; \
     curl -fLSs --retry 3 -o jwt_tool.tar.gz https://codeload.github.com/ticarpi/jwt_tool/tar.gz/3bc7407cf2222d6a821dcc19c776e5a1b1cb9a9b; \
     mkdir -p /opt/tools/jwt_tool && tar -xzf jwt_tool.tar.gz -C /opt/tools/jwt_tool --strip-components=1; \
     /opt/venvs/offensive/bin/pip install --no-cache-dir --index-url "$PIP_INDEX_URL" termcolor cprint pycryptodomex requests ratelimit; \
-    for b in nxc lsassy pypykatz masky aardwolf clairvoyance; do if [ -x /opt/venvs/offensive/bin/$b ]; then ln -sf /opt/venvs/offensive/bin/$b /usr/local/bin/$b; fi; done; \
+    for b in nxc lsassy pypykatz masky aardwolf ardpscan clairvoyance; do if [ -x /opt/venvs/offensive/bin/$b ]; then ln -sf /opt/venvs/offensive/bin/$b /usr/local/bin/$b; fi; done; \
     rm -f /tmp/*.gz /tmp/*.zip /tmp/*.tar.gz; \
     hashcat --version | head -1; john --list=build-info 2>/dev/null | head -2 || john --version | head -1; \
     chisel --version | head -1; httpx -version 2>&1 | head -1; katana -version 2>&1 | head -1

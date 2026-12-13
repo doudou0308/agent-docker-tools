@@ -73,7 +73,7 @@ TOOLS: dict[str, Tool] = {
     "pypykatz_parse": _tool("pypykatz_parse", "解析本地凭据转储", ("pypykatz",), "job", True, "offensive"),
     "lsassy_dump": _tool("lsassy_dump", "LSASS 远程读取", ("lsassy",), "job", False, "offensive"),
     "masky_run": _tool("masky_run", "Masky 操作", ("masky",), "job", False, "offensive"),
-    "aardwolf_run": _tool("aardwolf_run", "Aardwolf 操作", ("aardwolf",), "job", False, "offensive"),
+    "aardwolf_run": _tool("aardwolf_run", "Aardwolf RDP 扫描（上游 console script 为 ardpscan）", ("/opt/venvs/offensive/bin/ardpscan",), "job", False, "offensive"),
     "clairvoyance_run": _tool("clairvoyance_run", "GraphQL introspection", ("clairvoyance",), "job", False, "offensive"),
     "jwt_tool_run": _tool("jwt_tool_run", "JWT 分析", ("python3", "/opt/tools/jwt_tool/jwt_tool.py"), "job", False, "offensive"),
     "hashcat_run": _tool("hashcat_run", "hashcat 离线破解", ("hashcat",), "job", False, "offensive"),
