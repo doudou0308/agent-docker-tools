@@ -140,6 +140,11 @@ async def sync_smoke(client):
             value = result.get("result", output) or result
             fields = json.loads(value) if isinstance(value, str) else value
             require(fields.get("nx") and fields.get("pie") and fields.get("relro"), f"{tool}: {result}")
+            require(
+                fields.get("bind_now") is True and fields.get("relro_full") is True,
+                f"{tool}: expected Full RELRO for the now-bound fixture: {result}",
+            )
+            require(fields.get("shared_object") is False, f"{tool}: PIE executable reported as a shared object")
         else:
             require(result.get("exit_code", result.get("returncode")) == 0, f"{tool}: {result}")
             if tool == "pngcheck":

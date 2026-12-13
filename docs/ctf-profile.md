@@ -58,6 +58,20 @@ ADT_MEM_LIMIT=1500m
 
 v3.2 的作业根目录为容器内 `/tmp/adt-ctf-jobs`，按作业 ID 存放状态和输出。`ADT_CTF_JOB_MAX` 默认允许 1 个后台任务，超出并发限额时返回 busy。仅保留最近 5 个作业，含新任务。重启服务后历史作业和输出丢失。核心 Compose 的隔离和能力限制适用于上述路径。
 
+## Checksec 字段
+
+`checksec` 使用核心镜像的 `readelf` 检查本地 ELF。各字段与[工具清单](ctf-tools-inventory.md)一致。
+
+| 字段 | 判定 |
+| --- | --- |
+| `pie` | ELF Type 为 DYN 且有 INTERP 段 |
+| `shared_object` | ELF Type 为 DYN 且无 INTERP 段，此时 `pie` 为 false |
+| `nx` | GNU_STACK 段存在且其 flags 不含 `E`。缺少该段时为 false |
+| `relro` | 存在 GNU_RELRO 段 |
+| `bind_now` | 动态表含 BIND_NOW，或 FLAGS_1 含 NOW |
+| `relro_full` | `relro` 和 `bind_now` 均为 true |
+| `canary` | 符号表含 `__stack_chk_fail` |
+
 ## 调试器和 radare2
 
 Pwndbg `2026.10.28` 的便携包携带 GNU GDB `18.1`。系统 apt 提供 `gdb-multiarch 16.3`，两者有独立入口和运行时。Pwndbg 的调试会话使用自带 GDB，常规多架构调试使用系统 `gdb-multiarch`。需要 ptrace 的本地调试遵循[核心版调试说明](core-release.md#ide-和调试)。
