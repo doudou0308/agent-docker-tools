@@ -348,7 +348,7 @@ jobs:
           '
       - name: Offensive smoke (hashcat and john mutex)
         run: |
-          docker run --rm -e ADT_CTF_PROFILE=1 -e ADT_CTF_OFFENSIVE=1 -e ADT_CTF_JOB_MAX=1 \
+          docker run --rm -e ADT_CTF_PROFILE=1 -e ADT_CTF_OFFENSIVE=1 -e ADT_CTF_JOB_MAX=2 \
             -e ADT_CTF_JOB_TIMEOUT=30 --entrypoint sh "$OFFENSIVE_IMAGE" -c '
           set -eu
           jid() { python3 -c "import sys,json;print(json.load(sys.stdin)["job_id"])"; }
