@@ -22,6 +22,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -95,6 +96,9 @@ TOOLS: dict[str, Tool] = {
 }
 
 JOB_LOCK = JOB_DIR / ".lock"
+PROCS: dict[str, subprocess.Popen] = {}
+META_LOCK = threading.Lock()
+REAPER_STARTED = False
 
 
 def visible_tools() -> list[Tool]:
@@ -195,6 +199,10 @@ def _job_paths(job_id: str) -> tuple[Path, Path, Path]:
 
 
 def _running(job_id: str) -> bool:
+    """A job is running only while its process is alive and not a zombie."""
+    proc = PROCS.get(job_id)
+    if proc is not None:
+        return proc.poll() is None
     _, meta_path, _ = _job_paths(job_id)
     if not meta_path.exists():
         return False
@@ -202,14 +210,59 @@ def _running(job_id: str) -> bool:
         meta = json.loads(meta_path.read_text())
     except Exception:
         return False
+    if meta.get("status") == "finished":
+        return False
     pid = meta.get("pid")
+    if pid is None:
+        # runner 尚未写入任务 pid，视为仍在启动
+        return True
     if not pid:
         return False
     try:
-        os.kill(pid, 0)
-        return True
+        stat = Path(f"/proc/{pid}/stat").read_text()
     except OSError:
         return False
+    try:
+        state = stat.rsplit(")", 1)[1].split()[0]
+    except IndexError:
+        return False
+    return state != "Z"
+
+
+def _finalize(job_id: str, rc: int) -> None:
+    """Record the exit status once; idempotent and safe to call from any thread."""
+    _, meta_path, _ = _job_paths(job_id)
+    with META_LOCK:
+        try:
+            meta = json.loads(meta_path.read_text())
+        except Exception:
+            meta = {}
+        if meta.get("status") != "finished":
+            meta.update({
+                "status": "finished",
+                "exit_code": rc,
+                "finished_at": time.time(),
+                "timed_out": rc in (124, 137),
+            })
+            meta_path.write_text(json.dumps(meta))
+    PROCS.pop(job_id, None)
+
+
+def _start_reaper() -> None:
+    global REAPER_STARTED
+    if REAPER_STARTED:
+        return
+    REAPER_STARTED = True
+
+    def loop() -> None:
+        while True:
+            for job_id, proc in list(PROCS.items()):
+                rc = proc.poll()
+                if rc is not None:
+                    _finalize(job_id, rc)
+            time.sleep(0.2)
+
+    threading.Thread(target=loop, daemon=True, name="ctf-job-reaper").start()
 
 
 def _cleanup_jobs() -> None:
@@ -248,17 +301,21 @@ def submit(tool_id: str, args: list[str]) -> dict:
     job_id = f"job-{int(time.time())}-{os.getpid()}"
     d, meta_path, out_path = _job_paths(job_id)
     d.mkdir(parents=True, exist_ok=True)
-    log = open(out_path, "wb")
-    proc = subprocess.Popen(argv, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-    log.close()
     meta_path.write_text(json.dumps({
         "tool_id": tool_id,
         "argv": argv,
-        "pid": proc.pid,
+        "pid": None,
         "started": time.time(),
         "timeout": JOB_TIMEOUT,
         "sample": str(sample) if sample else None,
     }))
+    # 独立 runner 负责 wait 收尸，使提交进程退出后仍能落盘退出码。
+    runner = subprocess.Popen(
+        [sys.executable, os.path.abspath(__file__), "_job-run", job_id],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    )
+    PROCS[job_id] = runner
+    _start_reaper()
     _cleanup_jobs()
     return {"job_id": job_id, "tool_id": tool_id, "status": "running"}
 
@@ -267,8 +324,15 @@ def status(job_id: str) -> dict:
     d, meta_path, out_path = _job_paths(job_id)
     if not meta_path.exists():
         return {"error": "unknown job", "job_id": job_id}
+    proc = PROCS.get(job_id)
+    if proc is not None:
+        rc = proc.poll()
+        if rc is not None:
+            _finalize(job_id, rc)
     meta = json.loads(meta_path.read_text())
     running = _running(job_id)
+    exit_code = meta.get("exit_code")
+    legacy = (not running) and exit_code is None
     tail = ""
     if out_path.exists():
         with open(out_path, "rb") as fh:
@@ -278,6 +342,10 @@ def status(job_id: str) -> dict:
         "job_id": job_id,
         "tool_id": meta.get("tool_id"),
         "status": "running" if running else "finished",
+        "exit_code": exit_code,
+        "finished_at": meta.get("finished_at"),
+        "timed_out": bool(meta.get("timed_out", False)),
+        "legacy": legacy,
         "age_s": round(time.time() - meta.get("started", 0), 1),
         "timeout": meta.get("timeout"),
         "tail": tail,
@@ -305,6 +373,27 @@ def result(job_id: str, offset: int = 0, length: int = RESULT_PAGE) -> dict:
     }
 
 
+def _job_run(job_id: str) -> int:
+    """Detached runner: spawn the task, wait for it, persist the exit status."""
+    _, meta_path, out_path = _job_paths(job_id)
+    meta = json.loads(meta_path.read_text())
+    log = open(out_path, "wb")
+    proc = subprocess.Popen(meta["argv"], stdout=log, stderr=subprocess.STDOUT)
+    log.close()
+    meta["pid"] = proc.pid
+    meta_path.write_text(json.dumps(meta))
+    rc = proc.wait()
+    meta = json.loads(meta_path.read_text())
+    meta.update({
+        "status": "finished",
+        "exit_code": rc,
+        "finished_at": time.time(),
+        "timed_out": rc in (124, 137),
+    })
+    meta_path.write_text(json.dumps(meta))
+    return 0
+
+
 def _job_arg(args: list[str]) -> list[str]:
     return list(args)
 
@@ -314,6 +403,8 @@ def cli(argv: list[str]) -> int:
         print(json.dumps({"error": "usage: ctf-tools list|run|job-start|job-status|job-result"}, indent=2))
         return 2
     cmd, rest = argv[0], argv[1:]
+    if cmd == "_job-run":
+        return _job_run(rest[0])
     if cmd == "list":
         print(json.dumps(list_tools(), indent=2))
         return 0

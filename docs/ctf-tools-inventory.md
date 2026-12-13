@@ -142,6 +142,19 @@ trixie 的包索引无候选包，沿用上游 amd64 deb 路线。Step 2 先用�
 
 - 同步入口：沿用核心的 15 秒硬超时与 32 KiB 预览上限。超时或截断均返回明确状态，不伪装成成功。新增同步入口共五个：`binwalk_scan`、`checksec`、`pngcheck`、`zsteg_check`、`one_gadget`。
 - 后台入口：提交后立即返回 `job_id`（不超过 5 秒），执行上限由 `ADT_CTF_JOB_TIMEOUT` 控制，默认 900 秒（允许 60–3600）。输出写入容器内 `/tmp/adt-ctf-jobs/<job_id>/`，通过 `ctf_job_status`（不超过 5 秒，返回状态与尾部 8 KiB）和 `ctf_job_result`（分页读取，单次 32 KiB）查询。任务目录最多保留最近 5 个（清理后保留最近 5 个，含新提交的任务）；位于容器 `/tmp/adt-ctf-jobs`，容器重启即失。
+
+`ctf_job_status` 字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| `status` | `running` 或 `finished` |
+| `exit_code` | 任务退出码；超时为 124/137；跨进程遗留且未知时为 `null` |
+| `finished_at` | 结束时间戳（epoch 秒），未知为 `null` |
+| `timed_out` | 退出码 124/137（`timeout` 包装）时为 true |
+| `legacy` | 进程已不在但退出码未知（容器重启前的遗留任务） |
+| `tail` | 尾部 8 KiB 输出 |
+| `age_s` / `timeout` | 已运行秒数与提交时设定的超时 |
+
 - 仅 rexec：沿用 `scripts/rexec.py` 默认 300 秒。
 - 仅 CLI：`docker exec -it` 交互使用，超时由调用方控制。长驻进程（chisel、evil-winrm）与交互调试（pwndbg、Gopherus、phpggc、ysoserial）不注册为工具入口，避免伪造同步语义。
 - 新增入口只在 CTF profile 注册，核心 12 个工具 ID 与 `adt_list_tools`/`adt_run_tool` 的分派逻辑不变。
