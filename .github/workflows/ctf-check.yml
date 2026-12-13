@@ -1,6 +1,18 @@
 name: CTF isolation and core build
 
 on:
+  push:
+    branches: ['feat/**']
+    paths:
+      - '.github/workflows/ctf-check.yml'
+      - 'scripts/ctf_smoke.py'
+      - 'compose.ctf*.yml'
+      - 'Dockerfile'
+      - 'Dockerfile.ctf'
+      - '.dockerignore'
+      - 'docker/**'
+      - 'docker-compose.yml'
+      - 'scripts/sample_info.py'
   pull_request:
     paths:
       - '.github/workflows/ctf-check.yml'
@@ -18,6 +30,10 @@ on:
         description: 'JSON from evidence/ctf-step7/step7b4-size-metadata.json'
         required: false
         type: string
+
+concurrency:
+  group: ctf-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
