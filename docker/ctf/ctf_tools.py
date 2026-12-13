@@ -64,7 +64,7 @@ TOOLS: dict[str, Tool] = {
     "pngcheck": _tool("pngcheck", "校验 PNG 结构", ("pngcheck", "-v"), "sync", True),
     "zsteg_check": _tool("zsteg_check", "PNG/BMP 隐写检测", ("zsteg",), "sync", True),
     "one_gadget": _tool("one_gadget", "查找 libc one-gadget", ("one_gadget",), "sync", True),
-    "checksec": _tool("checksec", "ELF 硬化属性（NX/PIE/RELRO/Canary）", ("__checksec__",), "sync", True),
+    "checksec": _tool("checksec", "ELF 硬化属性（PIE/NX/RELRO/Canary；DYN 无 INTERP 记为 shared object）", ("__checksec__",), "sync", True),
     # ---- offensive: background (16) ----
     "ropgadget_scan": _tool("ropgadget_scan", "ROP gadget 扫描", ("/opt/venvs/pwn/bin/ROPgadget", "--binary"), "job", True),
     "ropper_search": _tool("ropper_search", "Ropper gadget 检索", ("/opt/venvs/pwn/bin/ropper", "--file"), "job", True),
@@ -131,15 +131,36 @@ def _checksec(path: Path) -> dict:
     def run(args):
         return subprocess.run(args, capture_output=True, text=True, timeout=SYNC_TIMEOUT).stdout
 
-    headers = run(["readelf", "-lW", str(path)])
+    segments = run(["readelf", "-lW", str(path)])
+    header = run(["readelf", "-hW", str(path)])
     dynamic = run(["readelf", "-dW", str(path)])
     symbols = run(["readelf", "-sW", str(path)])
+
+    # Type 行只出现在 -hW；PIE 需要同时是 DYN 且带 INTERP 段。
+    type_line = next((ln for ln in header.splitlines() if ln.strip().startswith("Type:")), "")
+    is_dyn = "DYN" in type_line
+    has_interp = any(ln.split()[:1] == ["INTERP"] for ln in segments.splitlines())
+    pie = is_dyn and has_interp
+
+    # GNU_STACK 的 flags 是 -lW 该行倒数第二列；不含 E 才不可执行。
+    nx = False
+    for ln in segments.splitlines():
+        toks = ln.split()
+        if toks and toks[0] == "GNU_STACK" and len(toks) >= 2:
+            nx = "E" not in toks[-2]
+            break
+
+    relro = "GNU_RELRO" in segments
+    bind_now = "BIND_NOW" in dynamic or ("FLAGS_1" in dynamic and "NOW" in dynamic)
+    canary = "__stack_chk_fail" in symbols
     return {
-        "nx": "GNU_STACK" in headers and "RWE" not in headers.split("GNU_STACK")[-1][:40],
-        "pie": "Type:" in headers and "DYN" in headers,
-        "relro": "GNU_RELRO" in headers,
-        "bind_now": "BIND_NOW" in dynamic or "FLAGS_1" in dynamic and "NOW" in dynamic,
-        "canary": "__stack_chk_fail" in symbols,
+        "pie": pie,
+        "shared_object": is_dyn and not has_interp,
+        "nx": nx,
+        "relro": relro,
+        "bind_now": bind_now,
+        "relro_full": relro and bind_now,
+        "canary": canary,
     }
 
 

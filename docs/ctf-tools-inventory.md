@@ -51,7 +51,19 @@ Debian 候选版本取自 [trixie](https://deb.debian.org/debian/dists/trixie/)�
 
 Release 校验值取自 GitHub Releases 资产元数据。Python venv 与 gem 的传递依赖须在镜像实现阶段解析并锁定。候选同步工具 ID 供现有 `adt_run_tool` 分派使用，限时 15 秒，输出预览最多 32 KiB。交互、批量与耗时分析经 CLI 或 `scripts/rexec.py`，后者默认限时 300 秒。网络需求列描述容器运行时。构建期获取依赖按 Debian 和上游资产的固定来源处理。默认 Compose 使用内部隔离网络，软件安装开关与运行时网络权限分别审查。FactorDB 的外部查询在默认隔离配置下不可用。Volatility 的分析使用事先准备的本地符号表。[Volatility 3 符号表文档](https://volatility3.readthedocs.io/en/v2.28.0/volatility3.framework.symbols.windows.pdbutil.html)
 
-`checksec` 复用核心镜像的 `readelf`，根据 ELF 程序头和动态信息报告硬化属性。`binwalk_scan` 只做签名扫描，提取另走 CLI。
+`checksec` 复用核心镜像的 `readelf`，字段口径如下：
+
+| 字段 | 判定 |
+| --- | --- |
+| `pie` | `readelf -hW` 的 Type 含 DYN，且 `-lW` 含 INTERP |
+| `shared_object` | Type 为 DYN 但没有 INTERP（共享库），此时 `pie=false` |
+| `nx` | `-lW` 中 GNU_STACK 行的 flags token（`-W` 下倒数第二列）不含 `E`；无 GNU_STACK 段记 false |
+| `relro` | `-lW` 含 GNU_RELRO |
+| `bind_now` | `-dW` 含 BIND_NOW，或 FLAGS_1 含 NOW |
+| `relro_full` | `relro` 且 `bind_now` |
+| `canary` | 符号表含 `__stack_chk_fail` |
+
+`binwalk_scan` 只做签名扫描，提取另走 CLI。
 
 ## radare2 独立 opt-in
 
