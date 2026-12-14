@@ -1,6 +1,6 @@
 # agent-docker-tools
 
-让 Agent 直接调用 Linux 工具分析本地样本。核心镜像面向 Linux amd64，通过 MCP 提供 12 个按用途编排的入口。例如，问“这个 ELF 是什么架构”，Agent 可以调用 `elf_header`，直接读取 GNU `readelf` 返回的架构和字节序。需要看函数伪代码时，可连接同一环境里的 GhidraMCP。
+这是面向 CTF 与网络安全分析的 Docker 工具集。Agent 可以直接调用 Linux 工具分析本地样本。核心镜像面向 Linux amd64，通过 MCP 提供 12 个按用途编排的入口。例如，问“这个 ELF 是什么架构”，Agent 可以调用 `elf_header`，直接读取 GNU `readelf` 返回的架构和字节序。需要看函数伪代码时，可连接同一环境里的 GhidraMCP。
 
 | 想知道什么 | 工具 ID | 容器里的命令 |
 | --- | --- | --- |
@@ -35,6 +35,7 @@
 
 ## 近期更新
 
+- Step 9 全量工具已入档。默认分析档补齐 `bulk_extractor` 和 RsaCtfTool，开发工具可独立选装。 [PR #65](https://github.com/doudou0308/agent-docker-tools/pull/65) · [PR #66](https://github.com/doudou0308/agent-docker-tools/pull/66) · [PR #67](https://github.com/doudou0308/agent-docker-tools/pull/67)
 - 离线交付样本目录。`sample_bundle.py` 可打包文件和子目录，用 SHA-256 核验 ZIP，再还原到新目录。 [PR #61](https://github.com/doudou0308/agent-docker-tools/pull/61)
 - 比较两次样本清单。`compare_manifests.py` 列出新增、移除和内容变更，支持普通清单和去重清单。 [PR #60](https://github.com/doudou0308/agent-docker-tools/pull/60)
 - 批量报告可用 `--include` 和 `--exclude` 按文件名筛选，单文件报告可用 `--expect-sha256` 校验摘要。 [PR #59](https://github.com/doudou0308/agent-docker-tools/pull/59)
@@ -132,11 +133,40 @@ docker compose -f compose.offline.yml run --rm -T --user "$(id -u):$(id -g)" off
 cat ctf-solutions/hello.json
 ~~~
 
-断网的 Linux amd64 机器可以直接导入发布页提供的镜像归档，镜像已包含报告程序。校验、导入和批量报告命令见[核心版说明](docs/core-release.md#在断网机器导入离线镜像)。
+断网的 Linux amd64 机器可以直接导入包含报告程序的离线镜像。在联网机器上下载 v0.4.0 的镜像归档及同名 `.sha256` 文件，两者一起拷到断网机器，在同一目录校验并导入。 [v0.4.0 发布页](https://github.com/doudou0308/agent-docker-tools/releases/tag/v0.4.0)
+
+~~~sh
+archive=agent-docker-tools-offline-v0.4.0-linux-amd64.tar.gz
+sha256sum -c "$archive.sha256" && docker image load -i "$archive"
+~~~
+
+单文件和批量报告的运行示例见[核心版说明](docs/core-release.md#在断网机器导入离线镜像)。
 
 ## 可选 CTF Profile
 
-CTF profile 在核心镜像上添加本地二进制、固件、图片和 Android 样本分析工具，默认使用内部隔离网络。启用步骤、网络模式、执行限额和依赖许可见[CTF Profile 说明](docs/ctf-profile.md)。
+快速开始使用 core。选择 CTF profile 后，default 在核心镜像上添加二进制、固件、图片和 Android 样本分析工具。下表的入口数是各组合下 `adt-tools list` 返回的工具 ID 总数。
+
+| 档位 | 选择方式 | 入口数 | 包含内容 |
+| --- | --- | ---: | --- |
+| core | 核心 Compose | 12 | 基础 Linux 工具、Ghidra 和 GhidraMCP |
+| default | CTF profile，三个安装开关均为 `0` | 19 | 样本分析工具，包括 `bulk_extractor` 2.2.0 和 RsaCtfTool |
+| r2 | 独立选装 `ADT_CTF_R2=1` | 19 | radare2，仅 CLI，用于可信本地二进制 |
+| offensive | 独立选装 `ADT_CTF_OFFENSIVE=1` | 33 | 包含 dsinternals，默认不安装 |
+| dev | 独立选装 `ADT_CTF_DEV=1` | 19 | Node.js 20、npm、yarnpkg 4.1、PostgreSQL 17（含 psql）、Python 3.11.18、uv 和 Git，新增 MCP 入口为 0 |
+
+三个安装开关均支持 `0`（默认关闭）和 `1`（启用）。CTF Compose 包装脚本遇到非法的 `ADT_CTF_DEV` 或 `ADT_CTF_NET` 值会立即退出，退出码为 `2`。R2 和 offensive 构建层仅在值为 `1` 时安装，其他值会跳过该层。
+
+网络权限单独选择。`ADT_CTF_NET=off` 为默认值，仅连接内部网络（`isolated.internal=true`）。`egress` 增加出口网络，`target` 增加预先创建的内部靶场网络，`both` 同时连接这两种网络。启用步骤、执行限额和网络配置见 [CTF Profile 说明](docs/ctf-profile.md)。
+
+| 档位 | Kali VM 解压（字节） | CI 压缩（字节） | 层数 |
+| --- | ---: | ---: | ---: |
+| core | 1,566,875,237 | 878,044,948 | 15 |
+| default | 3,955,128,755 | 1,664,050,758 | 31 |
+| r2 | 3,999,966,797 | 1,676,700,893 | 31 |
+| offensive | 4,953,589,120 | 2,046,143,264 | 31 |
+| dev | 4,791,739,097 | 1,910,217,288 | 31 |
+
+VM 列取自本地解压镜像，CI 列取自 PR #65 的压缩镜像报告。存储表示不同，体积仅在同一列内可比。 [CI 体积报告（run 49296935583）](https://github.com/doudou0308/agent-docker-tools/actions/runs/49296935583/job/151685125532)
 
 ## 连接 IDE 和 DSH
 
@@ -216,6 +246,8 @@ docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/an
 
 发布 CI 会通过 MCP stdio 逐项调用工具索引中的入口，校验实际输出，再运行 ELF 反编译自检。检查范围还包括隔离网络、回环端口、非 root 写报告、离线报告和命令超时回收。[发布检查](.github/workflows/release-check.yml)
 
+CTF 检查共 10 个 job，覆盖五档构建、样本自检、隔离和分层体积。核心镜像单次构建后以 `adt-core-image` 归档共享，各派生档复用同一核心。此工作流的镜像构建设置 `--provenance=false --sbom=false`。 [ctf-check 通过记录](https://github.com/doudou0308/agent-docker-tools/actions/runs/49316565394) · [release-check 通过记录](https://github.com/doudou0308/agent-docker-tools/actions/runs/49328123452)
+
 Windows CI 使用 Python 3.11 运行宿主机测试，包括真实的 MCP stdio 会话、Windows 路径处理和报告分页。Linux CI 验证容器及镜像。
 
 ## 配置下载源与代理
@@ -253,6 +285,15 @@ ADT_MEM_LIMIT=1500m
 项目源码按 [MIT](LICENSE) 授权。
 
 镜像使用按内容摘要固定的 [Debian 13 官方基础镜像](https://github.com/debuerreotype/docker-debian-artifacts)、[Ghidra 12.1.4](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.1.4_build)和 [GhidraMCP 7.0.0](https://github.com/bethington/ghidra-mcp/releases/tag/v7.0.0)。发行包中的许可证和声明随镜像保留，系统包和 Python 包的许可信息随各自安装目录提供。镜像通过 `Dockerfile` 构建，构建上下文的允许文件见 `.dockerignore`。
+
+CTF 许可清单收录 64 项、101 份许可与声明原文。资产 TSV 有 36 条数据记录，RsaCtfTool 的依赖冻结清单有 15 行。核心按 digest 固定 Debian 镜像，CTF 构建阶段固定的 OCI index 中，Linux amd64 manifest 与核心使用同一快照。
+
+| 文档 | 查什么 |
+| --- | --- |
+| [CTF 工具清单](docs/ctf-tools-inventory.md) | 各工具的档位、定版和入口 |
+| [CTF Profile 说明](docs/ctf-profile.md) | 配置、隔离、执行限额与镜像体积 |
+| [CTF 许可清单](docker/licenses/ctf/README.md) | 第三方版权、许可及声明原文 |
+| [资产 SHA-256](docker/pins/ctf-asset-digests.tsv) · [RsaCtfTool 依赖](docker/pins/rsactftool-freeze.txt) | 下载资产校验值与 Python 依赖版本 |
 
 ## 打包核心版源码
 
