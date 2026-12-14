@@ -207,18 +207,18 @@ ropper 的原生交叉验证见 `evidence/ctf-step6-rerun/step6c-ropper-native-e
 | 工具 | 档位 | 安装路线 | 定版 | 资产 SHA-256 | MCP 映射 | 网络需求 | 许可标识 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | bulk-extractor | 分析 | 官方 release 源码 tarball，`./configure --prefix=/opt/bulk_extractor && make install` | `v2.2.0` | `bulk_extractor-2.2.0.tar.gz` `b9e15d40d711aa43590e1bf1a25d30943e3bad8371281d7c80d3803a6f34c268`（14,655,863 B） | 仅 CLI / rexec，0 新入口 | 离线 | GPL-3.0-or-later（NPS 原创部分为美国政府公有领域，第三方位见 `licenses/`） |
-| RsaCtfTool | 分析 | 定版 commit 源码解包到 `/opt/tools/RsaCtfTool`，依赖进独立 venv（Python 3.13） | `6b414d6cf70853b4c769e65a72e33366cd176e4c`（2026-12-13 master HEAD，无 tag） | 定版 tarball `d28ca65feac127c726ab2fab4f0a25e664b9f8f6cd4f9ec9cee8cdb3e2c462e6`（4,688,406 B） | 仅 CLI / rexec，0 新入口 | 本地解析离线；FactorDB 等外部查询默认禁用（隔离网络） | MIT |
-| dsinternals | 分析 | PyPI wheel，独立 venv | `1.2.5` | `dsinternals-1.2.5-py3-none-any.whl` `25c544558381a86644fc6ef3b131f2a7450675b35e324553cb414b696d86d7bd`（200,448 B） | 仅 CLI / rexec，0 新入口 | 离线（本地 ntds.dit 等解析） | MIT |
+| RsaCtfTool | 分析 | 定版 commit 源码解包到 `/opt/tools/RsaCtfTool`，依赖进独立 venv（Python 3.13） | `6b414d6cf70853b4c769e65a72e33366cd176e4c`（2026-12-13 master HEAD，无 tag；VM 实测，上游取证表留 UNVERIFIED） | 定版 tarball `d28ca65feac127c726ab2fab4f0a25e664b9f8f6cd4f9ec9cee8cdb3e2c462e6`（4,688,406 B，VM 实测） | 仅 CLI / rexec，0 新入口 | 本地解析离线；FactorDB 等外部查询默认禁用（隔离网络） | MIT |
+| dsinternals | 分析 | PyPI wheel，独立 venv | `1.2.5`（VM 实测，上游取证表留 UNVERIFIED） | `dsinternals-1.2.5-py3-none-any.whl` `25c544558381a86644fc6ef3b131f2a7450675b35e324553cb414b696d86d7bd`（200,448 B，VM 实测） | 仅 CLI / rexec，0 新入口 | 离线（本地 ntds.dit 等解析） | MIT |
 
 ### Dev 档定版（六项）
 
 | 工具 | 档位 | 安装路线 | 定版 | 资产 SHA-256 | MCP 映射 | 网络需求 | 许可标识 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Node.js | dev | apt，trixie/main | `20.19.2+dfsg-1+deb13u3` | Debian trixie 索引锁定 | — | 离线 | MIT |
-| npm | dev | apt，trixie/main | `9.2.0~ds1-3` | Debian trixie 索引锁定 | — | 离线 | Artistic-2.0 |
-| Yarn | dev | apt，trixie/main（`yarnpkg`） | `4.1.0+dfsg-1` | Debian trixie 索引锁定 | — | 离线 | BSD-2-Clause |
-| PostgreSQL | dev | apt，trixie/main | `17+278+deb13u1` | Debian trixie 索引锁定 | — | 离线 | PostgreSQL |
-| Git | dev | apt，trixie/main | `1:2.47.3-0+deb13u1` | Debian trixie 索引锁定 | — | 离线 | GPL-2.0-only |
+| Node.js | dev | apt，trixie/main | `20.19.2+dfsg-1+deb13u3` | `nodejs_20.19.2+dfsg-1+deb13u3_amd64.deb` `2f30b056911388a3abf27d015eda858bf5b76abfeb7f43b82c3cc35231f1c8bc` | — | 离线 | MIT |
+| npm | dev | apt，trixie/main | `9.2.0~ds1-3` | `npm_9.2.0~ds1-3_all.deb` `1dda3b5d8ebcd9c88de0a697f2c7b3d893fd130d9bd2bafb7f237ce46aec9271` | — | 离线 | Artistic-2.0 |
+| Yarn | dev | apt，trixie/main（`yarnpkg`） | `4.1.0+dfsg-1` | `yarnpkg_4.1.0+dfsg-1_all.deb` `76532a1431fe01bb36dbfd483cc296e2d47a311944214ac678c15dd519524e2f` | — | 离线 | BSD-2-Clause |
+| PostgreSQL | dev | apt，trixie/main | `17+278+deb13u1`（服务包 `postgresql-17 17.12-0+deb13u1`） | meta `36564098f72d51564632276324d4dae7f8c75474eebed4ad54ad6f18cadaaf12`；`postgresql-17` `72443dcedfa0bdfa79dafdf414c18498b89929eeee1555e987c87154f3082fea` | — | 离线 | PostgreSQL |
+| Git | dev | apt，trixie/main | `1:2.47.3-0+deb13u1` | `git_2.47.3-0+deb13u1_amd64.deb` `3e35662fd5c46add561703e54031a1d8ad9df45811927689f0a51122b13be722` | — | 离线 | GPL-2.0-only |
 | Python 3.11 | dev | python.org 源码 tarball，独立前缀构建 | `3.11.18` | `Python-3.11.18.tgz` `5f62711b12470fd435f83f1451c1b1ef4a179aebc715c716874b0967567d814e`（26,617,062 B） | — | 离线 | PSF-2.0 |
 
 dev 配套：uv 官方 GitHub release `0.13.15`，`uv-x86_64-unknown-linux-gnu.tar.gz`（17,665,243 B），SHA-256 `0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab`（官方 `.sha256` 资产），许可 Apache-2.0 OR MIT；用于 Python 3.11 的获取与锁定。
