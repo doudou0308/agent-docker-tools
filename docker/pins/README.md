@@ -1,6 +1,6 @@
 # 依赖固定清单（CTF profile）
 
-`ctf-asset-digests.tsv` 是 `docs/ctf-tools-inventory.md` 中 25 个固定版本的机器可读副本，供构建阶段与 CI 逐项复算。列顺序：
+`ctf-asset-digests.tsv` 是 `docs/ctf-tools-inventory.md` 的机器可读固定资产清单，共 36 条数据记录（含表头 37 行），供构建阶段与 CI 逐项复算。列顺序：
 
 | 列 | 含义 |
 | --- | --- |

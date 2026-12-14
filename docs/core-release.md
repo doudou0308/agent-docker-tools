@@ -64,10 +64,10 @@ cat ctf-solutions/adt-example.json
 
 ### 在断网机器导入离线镜像
 
-在联网机器上从[发行页](https://github.com/doudou0308/agent-docker-tools/releases)下载 Linux amd64 的离线镜像归档及其 `.sha256` 文件。将两个文件一起拷到已安装 Docker Engine 的断网机器。下面以 `v0.3.0` 为例，`version` 应与下载的文件版本一致。
+在联网机器上从[发行页](https://github.com/doudou0308/agent-docker-tools/releases)下载 Linux amd64 的离线镜像归档及其 `.sha256` 文件。将两个文件一起拷到已安装 Docker Engine 的断网机器。下面以 `v0.4.0` 为例，`version` 应与下载的文件版本一致。
 
 ~~~sh
-version=v0.3.0
+version=v0.4.0
 archive="agent-docker-tools-offline-${version}-linux-amd64.tar.gz"
 sha256sum -c "$archive.sha256" && docker image load -i "$archive"
 ~~~
