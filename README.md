@@ -2,7 +2,7 @@
 
 这是面向 CTF 与网络安全分析的 Docker 工具集。Agent 可以直接调用 Linux 工具分析本地样本。核心镜像面向 Linux amd64，通过 MCP 提供 12 个按用途编排的入口。例如，问“这个 ELF 是什么架构”，Agent 可以调用 `elf_header`，直接读取 GNU `readelf` 返回的架构和字节序。需要看函数伪代码时，可连接同一环境里的 GhidraMCP。
 
-| 想知道什么 | 工具 ID | 容器里的命令 |
+| 需求 | 工具 ID | 容器命令 |
 | --- | --- | --- |
 | 文件格式、SHA-256 | `file_type`、`sha256` | `file`、`sha256sum` |
 | 前 256 字节、可打印字符串及偏移 | `hex_header`、`strings` | `xxd`、`strings` |
