@@ -234,7 +234,7 @@ RUN set -eu; \
         --retries 10 --timeout 60 -r /opt/tools/RsaCtfTool/requirements.txt; \
     /opt/venvs/rsactftool/bin/pip freeze --all > /opt/pins/rsactftool-freeze.txt; \
     printf '%s\n' '#!/bin/sh' \
-        'exec /opt/venvs/rsactftool/bin/python /opt/tools/RsaCtfTool/RsaCtfTool.py "$@"' \
+        'PYTHONPATH=/opt/tools/RsaCtfTool/src exec /opt/venvs/rsactftool/bin/python -m RsaCtfTool "$@"' \
         > /usr/local/bin/RsaCtfTool; \
     chmod 0755 /usr/local/bin/RsaCtfTool; \
     rm -f rsactftool.tar.gz
