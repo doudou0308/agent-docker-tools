@@ -1,6 +1,8 @@
 # Docker
 Dockerfile.bak
 docker-compose.override.yml
+/core-image.tar.gz
+/dev-image.tar.gz
 
 # Python
 __pycache__/

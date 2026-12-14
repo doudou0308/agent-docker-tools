@@ -174,7 +174,9 @@ ropper 的原生交叉验证见 `evidence/ctf-step6-rerun/step6c-ropper-native-e
 
 资产校验值的完整清单同步写入 `docker/pins/ctf-asset-digests.tsv`，供构建阶段与 CI 逐项比对；VM 上的原件保留在 `evidence/`。
 
-## Dev 档
+## Dev 档（早期清单）
+
+> 下表保留早期仅列举阶段的记录。现行范围见 Step 9 全量入档。 [PR #65](https://github.com/doudou0308/agent-docker-tools/pull/65)
 
 | 工具 | 档位 | Debian 13 安装方式 | 固定版本 | 对应 MCP 入口名 | 超时类别 | 网络需求 | VHDX 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -182,7 +184,9 @@ ropper 的原生交叉验证见 `evidence/ctf-step6-rerun/step6c-ropper-native-e
 | Yarn | dev | 仅列举 | — | — | — | 本档未规划 | 快照 199 的 `/opt/yarn-v1.22.22` |
 | PostgreSQL | dev | 仅列举 | — | — | — | 本档未规划 | dpkg `postgresql 18+290`、`postgresql-18 18.4-1` |
 
-## 未入档候选裁决（2026-12-13）
+## 未入档候选裁决（2026-12-13，历史记录）
+
+> 本节保留当时的排除依据，已被 Step 9 全量入档取代（PR #65，master 40b2ca43）。 [PR #65](https://github.com/doudou0308/agent-docker-tools/pull/65)
 
 - **bulk-extractor** · 排除本轮，列后续评估。trixie 候选包核对时 `packages.debian.org` 返回 403，核对未完成。已核对的发行版打包证据为 Kali non-free Git 快照 `2.1.1+git20260109.898db1-0kali3`，构建依赖包括 `libboost1.90-dev`、`libewf-dev`、`libexiv2-dev`、`libre2-dev` 和 `libsqlite3-dev`。同版上游 v2.1.1 仅提供源码资产。v2.2.0 有 Snap 和 Windows 二进制，但本轮尚未验证适用于 Debian 13 镜像的安装路径，因此未达到“发行版包或官方资产 + SHA-256 固定”的入档口径。[Kali 包版本记录](https://repo.kali.org/upstream-watch/report.html) · [v2.1.1 上游资产](https://github.com/simsong/bulk_extractor/releases/expanded_assets/v2.1.1) · [v2.2.0 上游资产](https://github.com/simsong/bulk_extractor/releases/expanded_assets/v2.2.0)
 - **RsaCtfTool** · 排除本轮，列后续评估。PyPI 的 `rsactftool` 1.1（2020-11-08）要求 Python `>=3.8,<3.9`，与 Debian 13 的 Python 3.13 不兼容。Git 路线涉及 `libgmp3-dev` 和 `libmpc-dev`，SageMath 为可选依赖。部分分析功能依赖外部服务，与默认网络隔离不兼容。[PyPI 发布元数据](https://pypi.org/project/rsactftool/1.1/#history)
@@ -194,13 +198,15 @@ ropper 的原生交叉验证见 `evidence/ctf-step6-rerun/step6c-ropper-native-e
 - dpkg 状态来自快照 36、49、120、139。快照 3 的 `os-release` 标识 Kali Rolling。混有其他基础层的 VHDX 通过具体的快照路径归属证据。
 - `evidence/binary-provenance.tsv` 记录两类 httpx 及 katana 的原始路径、大小、SHA-256 和静态来源。Go 模块字段 `(devel)` 只表示备份原件未标记发布版。
 - `evidence/jadx.manifest`、`evidence/ysoserial.manifest` 和 `evidence/ysoserial.pom.properties` 由 Windows 从原 JAR 中提取。VM 只接收这些小文件，原 JAR 留在宿主机。
-- `docker/pins/ctf-asset-digests.tsv` 汇总本轮更新后的 25 个固定版本、资产 SHA-256 与来源 URL，构建阶段与 CI 逐项比对；VM 原件位于 `evidence/ctf-asset-digests.tsv`。
+- `docker/pins/ctf-asset-digests.tsv` 汇总固定版本、资产 SHA-256 与来源 URL，现有 36 条数据记录，构建阶段与 CI 逐项比对；VM 原件位于 `evidence/ctf-asset-digests.tsv`。
 - 快照 133 的 `/opt/tools/jwt_tool` 工作树不含 `.git`，镜像层已移除版本目录。`jwt_tool.py` 的 SHA-256 与上游 `v2.3.0` 标签文件一致，版本归属据此确定；比对记录见 `docs/evidence/jwt-tool-vhdx.md`（VM 原件在 `evidence/jwt-tool-vhdx.md`）。
 - ProjectDiscovery 的 httpx 与 katana 在快照 147 中是 `(devel)` Go 构建，与 `v1.13.1`/`v1.9.0` release 资产不是同一构建，部署以 release 资产为准。
 
-## Step 9 全量入档（候选草案，2026-12-14）
+## Step 9 全量入档（2026-12-14）
 
-以下为 Step 9 全量档候选清单与定版取证，**尚未落地构建**（仅清单与可行性验证）。三项工具与 dev 六项均不新增 MCP 入口：仅以 CLI / rexec 使用，核心 12 个 ID 与 CTF 7 个 ID 保持不变。
+> 本节最初为候选草案。草案状态已被 Step 9 全量入档取代（PR #65，master 40b2ca43），以下保留定版与可行性验证过程。 [PR #65](https://github.com/doudou0308/agent-docker-tools/pull/65)
+
+以下为 Step 9 全量档候选清单与定版取证，草案阶段仅记录清单与可行性验证，当时尚未落地构建。三项工具与 dev 六项均不新增 MCP 入口：仅以 CLI / rexec 使用，核心 12 个 ID 与 CTF 7 个 ID 保持不变。
 
 ### 分析档增补（三项）
 

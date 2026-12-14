@@ -17,6 +17,7 @@ ADT_CTF_NET=off docker compose -f docker-compose.yml -f compose.ctf.yml up -d --
 | `CORE_IMAGE` | `agent-docker-tools:local` | 为 CTF 派生镜像指定核心基础镜像 |
 | `ADT_CTF_OFFENSIVE` | `0` | 选装工具层的安装开关，与运行时网络权限独立 |
 | `ADT_CTF_R2` | `0` | radare2 独立层的安装开关，与运行时网络权限独立 |
+| `ADT_CTF_DEV` | `0` | `1` 启用 dev 层。CTF Compose 包装脚本遇到其他值立即退出，退出码为 `2`。 |
 
 约 2 GiB 内存的主机可在 `.env` 中设置以下上限，给 JVM 和 MCP 进程预留空间。
 
@@ -123,15 +124,16 @@ radare2 `6.1.6–6.2.6` 受 CVE-2026-145173 影响。不受信任的 RPRJ 项目
 
 ### v4 五档体积
 
-Kali VM 解压体积由 Step 9d 补录，CI 压缩体积由对应 run 补录。增量在同一口径下按相同核心基线计算。
+Kali VM 列记录本地解压镜像体积，CI 列记录 PR 闸门 run `49296935583` 的压缩镜像体积。两种存储表示
+不可混比。体积和增量均在同一口径内比较。 [PR #65 的 layer-sizes 报告](https://github.com/doudou0308/agent-docker-tools/actions/runs/49296935583/job/151685125532)
 
-| 组合 | Kali VM 解压体积（字节） | CI 压缩体积（字节） |
-| --- | ---: | ---: |
-| core | 待 9d | 待 CI |
-| ctf-default | 待 9d | 待 CI |
-| ctf-r2 | 待 9d | 待 CI |
-| ctf-offensive | 待 9d | 待 CI |
-| ctf-dev | 待 9d | 待 CI |
+| 组合 | Kali VM 解压体积（字节） | VM 层数 | CI 压缩体积（字节） | CI 层数 |
+| --- | ---: | ---: | ---: | ---: |
+| core | 1,566,875,237 | 15 | 878,044,948 | 15 |
+| ctf-default | 3,955,128,755 | 31 | 1,664,050,758 | 31 |
+| ctf-r2 | 3,999,966,797 | 31 | 1,676,700,893 | 31 |
+| ctf-offensive | 4,953,589,120 | 31 | 2,046,143,264 | 31 |
+| ctf-dev | 4,791,739,097 | 31 | 1,910,217,288 | 31 |
 
 ### v3 历史验证
 
@@ -152,10 +154,10 @@ Kali VM 解压体积由 Step 9d 补录，CI 压缩体积由对应 run 补录。�
 工具 ID、三条错误路径、原生退出码、15 秒超时、分页和 EOF。恢复 `off` 后再次核对
 19 个工具 ID。验收证据留在 VM 的 `evidence/ctf-step7/step7d-default-*`。
 
-DeepSeek 负责 offensive 和 R2 选装档的 CI 与实跑。进攻档体积由 DeepSeek 从 Kali VM
-的实际镜像提供，报告将其标为 `local-measured`。手工触发时可用 `size_metadata` 提交
-最多五档共享核心的实测数据。每个派生镜像记录须带对应的 `base_id`，进攻档的
-`source` 字段须为 `local-measured`。缺少测量数据的档位显示为待测。
+CI 对核心和四个派生档执行构建与验证。五档体积报告比较同一 run 内的核心基线。
+手工触发时，`size_metadata` 接收最多五档共享核心的 VM 实测数据，派生镜像均须提供 `base_id`。
+CI 实测值标为 `ci-measured`，仅有 VM 实测值的档位标为 `local-measured`。缺少测量数据的档位
+显示为 `Unmeasured`。 [PR #65 的 layer-sizes 报告](https://github.com/doudou0308/agent-docker-tools/actions/runs/49296935583/job/151685125532)
 
 ## 核心传递依赖显式定版
 
@@ -163,7 +165,8 @@ DeepSeek 负责 offensive 和 R2 选装档的 CI 与实跑。进攻档体积由 
 
 ### 授权单列
 
-上述核心依赖修复属于独立的核心变更，仅覆盖这两个依赖的显式定版。CTF 镜像的选装和运行时网络权限由各自的授权控制。分支推送需用户明确同意后由 DeepSeek 执行。CI run ID 与四组合体积证据齐备后再进入 Step 8。
+核心依赖修复经一次授权，变更仅限这两个传递依赖的显式定版。CTF 镜像的选装开关和运行时
+网络权限分别控制。
 
 ## 规格变更记录
 
