@@ -153,12 +153,13 @@ jobs:
           from pathlib import Path
           import re
 
-          profiles = ("core", "ctf-default", "ctf-r2", "ctf-offensive")
+          profiles = ("core", "ctf-default", "ctf-r2", "ctf-offensive", "ctf-dev")
           ci_inputs = {
               "core": "CORE_SIZES",
               "ctf-default": "DEFAULT_SIZES",
               "ctf-r2": "R2_SIZES",
               "ctf-offensive": "OFFENSIVE_SIZES",
+              "ctf-dev": "DEV_SIZES",
           }
 
           def validate(label, image):
@@ -196,7 +197,7 @@ jobs:
           supplied = os.environ.get("PROFILE_SIZES", "").strip()
           local = json.loads(supplied) if supplied else {}
           if not isinstance(local, dict) or not local.keys() <= set(profiles):
-              raise ValueError("size_metadata must be an object keyed by core, ctf-default, ctf-r2 or ctf-offensive")
+              raise ValueError("size_metadata must be an object keyed by core, ctf-default, ctf-r2, ctf-offensive or ctf-dev")
           validate_group(local, "local-measured")
 
           ci = {}

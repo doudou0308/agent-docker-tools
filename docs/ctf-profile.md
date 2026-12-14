@@ -44,6 +44,21 @@ ADT_MEM_LIMIT=1500m
 
 通过仓库的 [Compose 校验入口](../docker/ctf/ctf-compose.sh) 渲染时，遇到非法值立即报错，包括旧数字 `0` 和 `1`。迁移时请将旧 `0` 改为 `off`、旧 `1` 改为 `both`。这两个对照用于迁移说明。任何模式均禁止 host 网络、`NET_ADMIN` 和 `privileged`。软件安装和网络选择各自生效。
 
+## Dev 选装档（v4）
+
+`ADT_CTF_DEV=0` 为默认值，镜像省略 dev 层的工具。`1` 启用 dev 档。该开关的合法值为
+`0` 和 `1`，CLI 自检遇到其他值立即退出。开启 dev 档时加入 Node.js 与 npm、Yarn、PostgreSQL、独立的
+Python 3.11、uv 和 Git。Yarn 使用 Debian 的 `yarnpkg`。trixie 的 PostgreSQL 主版本是 17，
+原始素材为 18。Python 3.11 使用独立入口，核心 Python 3.13 继续承担原有进程。
+
+dev 开关与其他安装开关和 `ADT_CTF_NET` 独立。默认仅连接核心内部网络。依赖下载或访问外部
+Git 服务需要显式启用出网。使用 `target` 或 `both` 时，外部靶场网络须具有 `Internal=true`。
+CLI presence 检查在无网络的容器中执行，只检查可执行文件。
+
+dev 工具走 CLI 或 `rexec`，MCP 工具矩阵保持 19/33。同步 MCP 调用继续受 15 秒和 32 KiB
+约束，`rexec` 默认超时为 300 秒。独立 CPython 入口为 `/opt/python/3.11/bin/python3.11`，uv 为 `/usr/local/bin/uv`；
+其余 dev CLI 使用 Debian 软件包提供的路径。
+
 ## 工具执行和超时
 
 `adt_run_tool` 的同步调用上限为 15 秒，输出预览上限为 32 KiB。返回结果中的超时和截断字段应纳入判定。v3.2 默认入口矩阵为 19 个工具 ID，由 12 个核心 ID 和 7 个分析档 ID 组成。新增的默认 ID 包含 `ropgadget_scan` 和 `ropper_search`。入口级行为以 Step 4 合流验证为准。
@@ -106,6 +121,20 @@ radare2 `6.1.6–6.2.6` 受 CVE-2026-145173 影响。不受信任的 RPRJ 项目
 
 ## 镜像体积和复现
 
+### v4 五档体积
+
+Kali VM 解压体积由 Step 9d 补录，CI 压缩体积由对应 run 补录。增量在同一口径下按相同核心基线计算。
+
+| 组合 | Kali VM 解压体积（字节） | CI 压缩体积（字节） |
+| --- | ---: | ---: |
+| core | 待 9d | 待 CI |
+| ctf-default | 待 9d | 待 CI |
+| ctf-r2 | 待 9d | 待 CI |
+| ctf-offensive | 待 9d | 待 CI |
+| ctf-dev | 待 9d | 待 CI |
+
+### v3 历史验证
+
 以下为 2026-12-13 在 Kali VM 通过 `docker image inspect` 读取的本地值。体积为未压缩镜像大小，包含继承的核心层。
 
 | 镜像 | 镜像 ID 前缀 | 字节 | GiB | 层数 |
@@ -125,8 +154,8 @@ radare2 `6.1.6–6.2.6` 受 CVE-2026-145173 影响。不受信任的 RPRJ 项目
 
 DeepSeek 负责 offensive 和 R2 选装档的 CI 与实跑。进攻档体积由 DeepSeek 从 Kali VM
 的实际镜像提供，报告将其标为 `local-measured`。手工触发时可用 `size_metadata` 提交
-同一核心的三档或四档实测数据。每个派生镜像记录须带对应的 `base_id`，进攻档的
-`source` 字段须为 `local-measured`。进攻档数据尚未提交时，该行显示为待测。
+最多五档共享核心的实测数据。每个派生镜像记录须带对应的 `base_id`，进攻档的
+`source` 字段须为 `local-measured`。缺少测量数据的档位显示为待测。
 
 ## 核心传递依赖显式定版
 
