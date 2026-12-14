@@ -1,5 +1,25 @@
 # agent-docker-tools
 
+## 新手问答：怎样让 DSH 里的 Agent 帮我分析第一道 CTF 题？
+
+**问：第一次用，要怎么配置？** 打开一个能执行终端命令、能编辑 DSH 配置的 Agent，把下面整段发给它。Docker 可以在本机，也可以在你通过 SSH 使用的 Linux 虚拟机里。
+
+```text
+请帮我把 https://github.com/doudou0308/agent-docker-tools 接入 DSH，直接完成配置并验证。
+1. 找到我的 DSH 配置和 Docker 主机。复用已有的仓库检出，没有就克隆；如果需要我提供虚拟机地址或 SSH 别名，先问我。
+2. 在 Docker 主机的仓库根目录按 README 的快速开始启动核心服务，等健康检查通过。
+3. 参考 agent-work/dsh-registration.yml，把 adt-toolbox 条目合并到 DSH 当前使用的 cordis.patch.yml，保留已有配置，避免重复注册。
+   如果 DSH 和 Docker 分属两台机器，按 agent-work/README.md 的 SSH 示例配置。让 DSH 加载配置；如果需要我手动重开会话，请告诉我。
+4. 在 Docker 主机的 samples/ 下新建一个未占用文件名的 ASCII 文本。通过 DSH 调用 adt_list_tools，再用 adt_run_tool 的 file_type 检查这个文件。
+   请把实际识别结果、退出码和以后放题目附件的目录发给我。如果哪一步没通，告诉我卡在哪一步。
+```
+
+**问：怎么看出连上了？** DSH 里的 Agent 能列出核心的 12 个工具 ID，测试文件的结果里有 `ASCII text` 和 `exit_code: 0`。这表示从聊天窗口到容器里的工具，整条路径都已跑通。
+
+**问：自己的题目放哪里，怎么问？** 把附件放到上一步返回的 `samples/` 目录。假设文件叫 `challenge.bin`，可以直接在 DSH 里说：
+
+> 请用 adt-toolbox 看一下 `challenge.bin` 是什么文件，算出 SHA-256。如果是 ELF，再告诉我它的架构和字节序，并指出你依据的输出。
+
 这是面向 CTF 与网络安全分析的 Docker 工具集。Agent 可以直接调用 Linux 工具分析本地样本。核心镜像面向 Linux amd64，通过 MCP 提供 12 个按用途编排的入口。例如，问“这个 ELF 是什么架构”，Agent 可以调用 `elf_header`，直接读取 GNU `readelf` 返回的架构和字节序。需要看函数伪代码时，可连接同一环境里的 GhidraMCP。
 
 | 需求 | 工具 ID | 容器命令 |
