@@ -35,6 +35,9 @@ services:
       # 网络开关只用于运行时判定与日志，不改变 attach 结果；attach 由
       # compose.ctf-net-*.yml 的选择决定（见各网络文件注释）。
       ADT_CTF_NET: "${ADT_CTF_NET:-off}"
+      # dev 档门控：1 才安装 nodejs/npm/yarn/postgresql/git/Python 3.11/uv；
+      # 构建期 ARG ADT_CTF_DEV 与这里同名传参，默认 0 = 该层为空。
+      ADT_CTF_DEV: "${ADT_CTF_DEV:-0}"
 
   mcp-relay:
     image: adt-ctf:local

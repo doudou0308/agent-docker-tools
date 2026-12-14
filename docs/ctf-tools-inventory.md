@@ -224,3 +224,12 @@ ropper 的原生交叉验证见 `evidence/ctf-step6-rerun/step6c-ropper-native-e
 dev 配套：uv 官方 GitHub release `0.13.15`，`uv-x86_64-unknown-linux-gnu.tar.gz`（17,665,243 B），SHA-256 `0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab`（官方 `.sha256` 资产），许可 Apache-2.0 OR MIT；用于 Python 3.11 的获取与锁定。
 
 偏差（详见 `evidence/ctf-step9/step9a-feasibility.md`）：PostgreSQL 17（VHDX 原盘 18+290 / postgresql-18 18.4-1）、Yarn 4.1.0（原盘 `/opt/yarn-v1.22.22`）、Node.js 原盘版本未记录、bulk-extractor 2.1.1+git20260109 → v2.2.0、RsaCtfTool 由"排除"改为 HEAD 源码入档。
+### 构建注记（Step 9b）
+
+- **bulk-extractor / multi-stage**：新增 `bulk-extractor-builder` 阶段，`FROM debian:13-slim@sha256:8aa5a7bf…`（与核心镜像同一 debian 索引 digest）；构建依赖（build-essential、zlib/expat/ewf/ssl/re2/sqlite3 的 -dev、pkg-config、flex）只存在于该阶段。最终镜像仅 `COPY --from` stripped 二进制（21.7 MB）并 apt 安装运行时五库 `libewf2 libexpat1 libssl3t64 libre2-11 libsqlite3-0`；层内 `ldd` 缺失即失败。
+- **`-Wno-error` 固定**：Debian 13 的 libexpat 2.9 将 `XML_GetCurrentLineNumber` 标为 deprecated，上游 configure 强制 `-Werror`；构建命令固定为 `make CXXFLAGS="-O2 -O3 -g -Wno-error=deprecated-declarations"`，不改上游源码。
+- **RsaCtfTool 定版**：commit `6b414d6c…` 的 codeload tarball（sha256 `d28ca65f…` 校验）解包到 `/opt/tools/RsaCtfTool`；独立 venv 按 `requirements.txt` 安装，`pip freeze` 写入 `/opt/pins/rsactftool-freeze.txt` 作为传递依赖锁定。
+- **dsinternals**：PyPI wheel `1.2.5`（sha256 `25c54455…`）装入 offensive venv。
+- **dev 门控**：`ARG ADT_CTF_DEV=0`（compose 透传同名变量，`ctf-compose.sh` 对 0/1 以外取值 exit 2）；默认 0 时该层只 echo 并 `exit 0`，零增量。为 1 时 apt 定版 nodejs/npm/yarnpkg/postgresql-17/git，源码构建 Python 3.11.18（`--without-ensurepip`，未启用 `--enable-optimizations`，以控制构建时长）与 uv 0.13.15（官方 sha256）。
+- **四偏差**：PostgreSQL 17（原盘 18）、Yarn 4.1.0（原盘 1.22.22）、Node.js 原盘版本未记录、bulk-extractor 2.1.1 → 2.2.0；详见 `evidence/ctf-step9/step9a-feasibility.md`。
+- **pins**：`docker/pins/ctf-asset-digests.tsv` 已补 3 个上游资产 + 5 个 Debian 包（共新增 10 行，含 RsaCtfTool/dsinternals 的 VM 实测值）。

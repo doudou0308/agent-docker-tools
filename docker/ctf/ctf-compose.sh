@@ -27,6 +27,15 @@ case "$net" in
         ;;
 esac
 
+dev=${ADT_CTF_DEV:-0}
+case "$dev" in
+    0|1) ;;
+    *)
+        printf "error: ADT_CTF_DEV must be 0 or 1 (got '%s')\n" "$dev" >&2
+        exit 2
+        ;;
+esac
+
 args=(-f docker-compose.yml -f compose.ctf.yml)
 case "$net" in
     egress) args+=(-f compose.ctf-net-egress.yml) ;;
