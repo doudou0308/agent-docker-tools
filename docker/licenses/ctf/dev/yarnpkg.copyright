@@ -1,0 +1,537 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: @yarnpkg/berry
+Upstream-Contact: https://github.com/yarnpkg/berry/issues
+Source: https://github.com/yarnpkg/berry
+ https://github.com/motdotla/dotenv/tags
+ https://registry.npmjs.org/tinylogic
+ https://github.com/tau-prolog/tau-prolog/tags
+ https://github.com/anseki/readline-sync/tags
+ https://github.com/IonicaBizau/parse-url/tags
+ https://github.com/algolia/algoliasearch-client-javascript/tags
+ https://github.com/calvinmetcalf/rollup-plugin-node-globals/tags
+ https://github.com/vadimdemedes/ink/tags
+ https://github.com/vadimdemedes/ink-text-input/tags
+ https://github.com/vadimdemedes/patch-console/tags
+ https://github.com/shuding/yoga-wasm-web/tags
+ https://github.com/facebook/yoga/tags
+ https://github.com/AlCalzone/ansi-tokenize/tags
+ https://github.com/zlib-ng/zlib-ng/tags
+ https://github.com/arcanis/libzip/tags
+ https://github.com/egoist/joycon/tags
+ https://github.com/microsoft/node-jsonc-parser/tags
+Files-Excluded: .yarn/
+ .pnp.cjs
+ .pnp.loader.mjs
+ packages/acceptance-tests/
+ packages/berry-cli/
+ packages/docusaurus/
+ packages/vscode-zipfs/
+ packages/eslint-config/
+ packages/esbuild-plugin-pnp/
+ packages/yarnpkg-cli/bin/
+ packages/yarnpkg-core/fixtures/
+ packages/yarnpkg-libzip/sources/libzipAsync.js
+ packages/yarnpkg-libzip/sources/libzipSync.js
+ packages/yarnpkg-core/sources/worker-zip/index.js
+ packages/yarnpkg-pnp/sources/esm-loader/built-loader.js
+ packages/yarnpkg-pnp/sources/hook.js
+Files-Excluded-yoga: YogaKit/ android/ benchmark/ csharp/ gentest/ java/ lib/ tests/ website/ *podspec *gradle* unit_tests* enums.py
+Files-Excluded-arcanis-libzip: regress/ man/ examples/ android/
+Files-Excluded-zlib-ng: win32/ test/ doc/ .shellcheckrc
+Files-Excluded-alcalzone-ansi-tokenize: .yarn/
+Files-Excluded-tinylogic: .yarn/
+
+Files: *
+Copyright: 2016 Yarn Contributors
+License: BSD-2-clause
+
+Files: alcalzone-ansi-tokenize/*
+Copyright: AlCalzone <d.griesel@gmx.net>
+License: Expat
+
+Files: algoliasearch-client-javascript/*
+Copyright: Algolia <support@algolia.com>
+License: Expat
+
+Files: arcanis-libzip/*
+Copyright: 1999-2019 Dieter Baron <libzip@nih.at>
+ 1999-2019 Thomas Klausner <libzip@nih.at>
+License: BSD-3-clause
+
+Files: arcanis-libzip/src/getopt.c
+Copyright: 1987-2002 The Regents of the University of California
+License: BSD-3-clause
+
+Files: debian/*
+Copyright: 2023 Israel Galadima <izzygaladima@gmail.com>
+License: Expat
+
+Files: debian/build_modules/@arcanis/slice-ansi/*
+Copyright: 2020 Mael Nison
+License: Expat
+
+Files: debian/build_modules/@types/slice-ansi/*
+Copyright: Microsoft Corporation
+License: Expat
+
+Files: debian/build_modules/@types/wrap-ansi/*
+Copyright: Microsoft Corporation
+License: Expat
+
+Files: debian/build_modules/buffer-es6/*
+Copyright: Feross Aboukhadijeh, and other contributors
+License: Expat
+
+Files: debian/build_modules/buffer-es6/ieee754.js
+Copyright: 2008 Fair Oaks Labs, Inc.
+License: BSD-3-clause
+
+Files: debian/build_modules/git-up/*
+ debian/build_modules/git-url-parse/*
+ debian/build_modules/is-ssh/*
+ debian/build_modules/parse-path/*
+ debian/build_modules/protocols/*
+Copyright: 2015-2022 Ionică Bizău <bizauionica@gmail.com> (https://ionicabizau.net)
+License: Expat
+
+Files: debian/build_modules/grapheme-splitter/*
+Copyright: 2015 Orlin Georgiev
+License: Expat
+
+Files: debian/build_modules/process-es6/*
+Copyright: 2013 Roman Shtylman <shtylman@gmail.com>
+License: Expat
+
+Files: debian/build_modules/rollup-plugin-esbuild/*
+Copyright: 2020 EGOIST
+License: Expat
+
+Files: debian/build_modules/rollup-plugin-ignore/*
+Copyright: 2020 Alex
+License: Expat
+
+Files: debian/build_modules/treeify/*
+Copyright: 2012-2018 Luke Plaster <notatestuser@gmail.com>
+License: Expat
+
+Files: debian/build_modules/tunnel/*
+Copyright: 2012 Koichi Kobayashi <koichik@improvement.jp>
+License: Expat
+
+Files: debian/tests/test_modules/babel-plugin-sync/*
+Copyright: egoist <0x142857@gmail.com> (https://github.com/egoist)
+License: Expat
+
+Files: debian/tests/test_modules/callsite/*
+Copyright: TJ Holowaychuk <tj@vision-media.ca>
+License: Expat
+
+# Copyright holders from Github contributors list
+Files: debian/tests/test_modules/decache/*
+Copyright: https://github.com/dwyl/decache/graphs/contributors
+License: Expat
+
+Files: debian/tests/test_modules/delay/*
+Copyright: Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+License: Expat
+
+Files: dotenv/*
+Copyright: 2015 Scott Motte
+License: BSD-2-clause
+
+Files: ink-text-input/*
+ ink/*
+Copyright: Vadym Demedes <vadimdemedes@hey.com> (github.com/vadimdemedes)
+License: Expat
+
+Files: joycon/*
+Copyright: egoist <0x142857@gmail.com> (https://github.com/egoist)
+License: Expat
+
+Files: jsonc-parser/*
+Copyright: Microsoft
+License: Expat
+
+Files: jsonc-parser/build/remove-sourcemap-refs.js
+ jsonc-parser/src/main.ts
+Copyright: Microsoft Corporation
+License: Expat
+
+Files: packages/plugin-compat/extra/fsevents/fsevents-1.2.11.js
+Copyright: 2014 Philipp Dunkel <pip@pipobscure.com>
+License: Expat
+
+Files: packages/plugin-compat/extra/fsevents/fsevents-2.1.2.js
+Copyright: 2018 Philipp Dunkel, Ben Noordhuis, Elan Shankar, Paul Miller
+License: Expat
+
+Files: packages/plugin-compat/extra/fsevents/fsevents-2.2.0.js
+Copyright: 2020 Philipp Dunkel, Ben Noordhuis, Elan Shankar, Paul Miller
+License: Expat
+
+Files: packages/plugin-git/sources/hosted-git-info-parse.ts
+Copyright: 2015 Rebecca Turner
+License: ISC
+
+Files: packages/plugin-patch/*
+Copyright: 2019 Maël Nison
+ 2017 David Sheldrick
+License: BSD-2-Clause or Expat
+
+# License from package contained in tarball
+Files: packages/yarnpkg-core/tests/fixtures/carbon-icons-svelte-10.21.0.tgz
+Copyright: 2019 IBM
+License: Apache
+
+# License from package contained in tarball
+Files: packages/yarnpkg-core/tests/fixtures/parse5-0.0.28.tgz
+Copyright: Microsoft Corporation
+License: Expat
+
+Files: packages/yarnpkg-pnp/sources/loader/node-options.js
+Copyright: 2014 Blake Embrey (hello@blakeembrey.com)
+License: Expat
+
+# See README.md in folder
+Files: packages/yarnpkg-pnp/sources/node/*
+Copyright: Node.js contributors
+License: Expat
+
+Files: parse-url/*
+Copyright: 2015-2022 Ionică Bizău <bizauionica@gmail.com> (https://ionicabizau.net)
+License: Expat
+
+Files: patch-console/*
+Copyright: Vadim Demedes <vadimdemedes@hey.com> (https://vadimdemedes.com)
+License: Expat
+
+Files: readline-sync/*
+Copyright: 2019 anseki
+License: Expat
+
+Files: rollup-plugin-node-globals/*
+Copyright: Calvin Metcalf <calvin.metcalf@gmail.com>
+License: Expat
+
+Files: tau-prolog/*
+Copyright: 2017-2020 José Antonio Riaza Valverde <riazavalverde@gmail.com> (http://jariaza.es)
+License: BSD-3-clause
+
+Files: tinylogic/*
+Copyright: 2020 Mael Nison
+License: Expat
+
+# Credit given to fork yoga-layout-wasm
+Files: yoga-wasm-web/*
+Copyright: 2022 Shu Ding
+ 2020 黄祺
+License: Expat
+
+# License clause added for examples
+Files: yoga/*
+Copyright: Facebook, Inc. and its affiliates
+License: Expat
+
+Files: yoga/CMakeLists.txt
+ yoga/cmake/project-defaults.cmake
+ yoga/javascript/.babelrc.js
+ yoga/javascript/.eslintrc.js
+ yoga/javascript/.prettierrc.js
+ yoga/javascript/CMakeLists.txt
+ yoga/javascript/jest.config.js
+ yoga/javascript/jest.setup.js
+ yoga/javascript/just.config.js
+ yoga/javascript/src_js/*
+ yoga/javascript/src_native/*
+ yoga/javascript/tests/*
+ yoga/yoga/*
+Copyright: Meta Platforms, Inc. and affiliates
+License: Expat
+
+Files: zlib-ng/*
+Copyright: 1995-2022 Jean-loup Gailly and Mark Adler
+License: Zlib
+
+Files: zlib-ng/adler32.c
+ zlib-ng/adler32_p.h
+ zlib-ng/crc32_braid.c
+ zlib-ng/crc32_braid_comb.c
+ zlib-ng/gzguts.h
+ zlib-ng/gzlib.c
+ zlib-ng/gzread.c.in
+ zlib-ng/gzwrite.c
+ zlib-ng/infback.c
+ zlib-ng/inffast_tpl.h
+ zlib-ng/inflate.c
+ zlib-ng/inflate.h
+ zlib-ng/inftrees.c
+ zlib-ng/inftrees.h
+Copyright: 1995-2022 Mark Adler
+License: Zlib
+
+Files: zlib-ng/adler32_fold.c
+ zlib-ng/adler32_fold.h
+Copyright: 2022 Adam Stylinski <kungfujesus06@gmail.com>
+License: Zlib
+
+Files: zlib-ng/arch/arm/adler32_neon.c
+Copyright: 2017 ARM Holdings Inc.
+ 1995-2011, 2016 Mark Adler
+License: Zlib
+
+Files: zlib-ng/arch/arm/compare256_neon.c
+Copyright: 2022 Nathan Moinvaziri
+License: Zlib
+
+Files: zlib-ng/arch/arm/crc32_acle.c
+Copyright: 2016 Yang Zhang
+ 1995-2006, 2010-2012 Mark Adler
+License: Zlib
+
+Files: zlib-ng/arch/arm/slide_hash_neon.c
+Copyright: 2017-2021 Mika T. Lindqvist <postmaster@raasu.org>
+License: Zlib
+
+Files: zlib-ng/arch/power/*
+Copyright: 2019-2021 IBM Corporation
+License: Zlib
+
+Files: zlib-ng/arch/power/Makefile.in
+ zlib-ng/arch/power/power_features.c
+ zlib-ng/arch/power/power_features.h
+Copyright: 2021, 2022 Mika T. Lindqvist <postmaster@raasu.org>
+ 2020 Matheus Castanho <msc@linux.ibm.com>, IBM
+License: Zlib
+
+Files: zlib-ng/arch/power/adler32_vmx.c
+Copyright: 2021 Adam Stylinski <kungfujesus06@gmail.com>
+ 2017-2021 Mika T. Lindqvist <postmaster@raasu.org>
+ 1995-2011 Mark Adler
+License: Zlib
+
+Files: zlib-ng/arch/power/compare256_power9.c
+Copyright: 2019 Matheus Castanho <msc@linux.ibm.com>, IBM
+License: Zlib
+
+Files: zlib-ng/arch/power/slide_hash_vmx.c
+ zlib-ng/arch/power/slide_ppc_tpl.h
+Copyright: 2017-2021 Mika T. Lindqvist <postmaster@raasu.org>
+License: Zlib
+
+Files: zlib-ng/arch/riscv/riscv_features.h
+Copyright: 2023 SiFive, Inc.
+License: Zlib
+
+Files: zlib-ng/arch/x86/*
+Copyright: 2022 Adam Stylinski <kungfujesus06@gmail.com>
+License: Zlib
+
+Files: zlib-ng/arch/x86/adler32_avx2.c
+ zlib-ng/arch/x86/adler32_avx512.c
+ zlib-ng/arch/x86/adler32_avx512_vnni.c
+ zlib-ng/arch/x86/adler32_sse42.c
+ zlib-ng/arch/x86/adler32_ssse3.c
+Copyright: 1995-2022 Mark Adler
+License: Zlib
+
+Files: zlib-ng/arch/x86/compare256_avx2.c
+Copyright: 2017-2021 Mika T. Lindqvist <postmaster@raasu.org>
+License: Zlib
+
+Files: zlib-ng/arch/x86/crc32_fold_pclmulqdq_tpl.h
+ zlib-ng/arch/x86/crc32_pclmulqdq.c
+ zlib-ng/arch/x86/crc32_pclmulqdq_tpl.h
+Copyright: 2016 Marian Beermann (support for initial value)
+ 2013 Intel Corporation
+License: Zlib
+
+Files: zlib-ng/arch/x86/crc32_fold_vpclmulqdq_tpl.h
+ zlib-ng/arch/x86/crc32_vpclmulqdq.c
+Copyright: Wangyang Guo (wangyang.guo@intel.com)
+License: Zlib
+
+Files: zlib-ng/arch/x86/slide_hash_avx2.c
+ zlib-ng/arch/x86/slide_hash_sse2.c
+Copyright: 2017 Intel Corporation
+License: Zlib
+
+Files: zlib-ng/arch/x86/x86_features.c
+Copyright: 2013 Intel Corporation
+License: Zlib
+
+Files: zlib-ng/arch/x86/x86_features.h
+Copyright: 2013 Intel Corporation Jim Kukunas
+License: Zlib
+
+Files: zlib-ng/cmake/detect-arch.c
+ zlib-ng/cmake/detect-arch.cmake
+ zlib-ng/cmake/detect-install-dirs.cmake
+Copyright: 2019, 2021 Hans Kristian Rosbach
+License: Zlib
+
+Files: zlib-ng/cmake/fallback-macros.cmake
+Copyright: 2022 Nathan Moinvaziri
+License: Zlib
+
+Files: zlib-ng/compare256.c
+ zlib-ng/compare256_rle.h
+ zlib-ng/crc32_fold.c
+ zlib-ng/crc32_fold.h
+Copyright: 2020-2022 Nathan Moinvaziri
+License: Zlib
+
+Files: zlib-ng/cpu_features.c
+ zlib-ng/cpu_features.h
+ zlib-ng/functable.c
+ zlib-ng/functable.h
+Copyright: 2017 Hans Kristian Rosbach
+License: Zlib
+
+Files: zlib-ng/deflate.h
+ zlib-ng/trees.c
+ zlib-ng/zutil.c
+Copyright: 1995-2021 Jean-loup Gailly
+License: Zlib
+
+Files: zlib-ng/deflate_medium.c
+ zlib-ng/deflate_quick.c
+Copyright: 2013 Intel Corporation
+License: Zlib
+
+Files: zlib-ng/insert_string_tpl.h
+Copyright: 2013 Intel Corporation
+ 1995-2013 Jean-loup Gailly and Mark Adler
+License: Zlib
+
+Files: zlib-ng/match_tpl.h
+Copyright: 2014-2021 Konstantin Nosov
+ 1995-2013 Jean-loup Gailly and Mark Adler
+License: Zlib
+
+Files: zlib-ng/tools/makecrct.c
+Copyright: 1995-2022 Mark Adler
+License: Zlib
+
+Files: zlib-ng/tools/maketrees.c
+Copyright: 1995-2021 Jean-loup Gailly
+License: Zlib
+
+License: BSD-2-clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions
+ are met:
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE HOLDERS OR
+ CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+License: BSD-3-clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions are
+ met:
+ .
+   * Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+ .
+   * Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution. 
+ .
+   * Neither the name of the copyright holder nor the names of its
+     contributors may be used to endorse or promote products derived from
+     this software without specific prior written permission. 
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+ IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+ TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+ PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+ CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+License: Expat
+ Permission is hereby granted, free of charge, to any person
+ obtaining a copy of this software and associated documentation files
+ (the "Software"), to deal in the Software without restriction,
+ including without limitation the rights to use, copy, modify, merge,
+ publish, distribute, sublicense, and/or sell copies of the Software,
+ and to permit persons to whom the Software is furnished to do so,
+ subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be
+ included in all copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+ BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+
+License: ISC
+ Permission to use, copy, modify, and/or distribute this software for any
+ purpose with or without fee is hereby granted, provided that the above
+ copyright notice and this permission notice appear in all copies.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+License: Zlib
+ This software is provided 'as-is', without any express or implied
+ warranty. In no event will the authors be held liable for any damages
+ arising from the use of this software.
+ .
+ Permission is granted to anyone to use this software for any purpose,
+ including commercial applications, and to alter it and redistribute it
+ freely, subject to the following restrictions:
+ .
+   1. The origin of this software must not be misrepresented; you must
+      not claim that you wrote the original software. If you use this
+      software in a product, an acknowledgment in the product
+      documentation would be appreciated but is not required.
+ .
+   2. Altered source versions must be plainly marked as such, and must
+      not be misrepresented as being the original software.
+ .
+   3. This notice may not be removed or altered from any source
+      distribution.
+ .
+   Jean-loup Gailly        Mark Adler
+   jloup@gzip.org          madler@alumni.caltech.edu
+
+License: Apache
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+ .
+     http://www.apache.org/licenses/LICENSE-2.0
+ .
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.

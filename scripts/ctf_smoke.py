@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
@@ -96,7 +97,26 @@ def check_registry(core, profile):
     print("Default index: 12 core + 7 profile IDs", flush=True)
 
 
-def cli_smoke():
+def check_step9_cli_presence(dev):
+    required = ["/usr/local/bin/bulk_extractor", "/usr/local/bin/RsaCtfTool"]
+    if dev:
+        required.extend([
+            "/usr/bin/node", "/usr/bin/npm", "/usr/bin/yarnpkg", "/usr/bin/psql",
+            "/usr/lib/postgresql/17/bin/postgres", "/opt/python/3.11/bin/python3.11",
+            "/usr/local/bin/uv", "/usr/bin/git",
+        ])
+    missing = [tool for tool in required if shutil.which(tool) is None]
+    require(not missing, f"Missing CTF executables: {', '.join(missing)}")
+    # Step 9c: RsaCtfTool wrapper (PYTHONPATH=/opt/tools/RsaCtfTool/src + venv python) must exit 0.
+    command(["/usr/local/bin/RsaCtfTool", "--help"])
+    # Step 9c: offensive images carry the offensive venv; default/r2/dev images do not.
+    offensive_python = "/opt/venvs/offensive/bin/python"
+    if os.path.exists(offensive_python):
+        command([offensive_python, "-c", "import dsinternals"])
+
+
+def cli_smoke(dev=False):
+    check_step9_cli_presence(dev)
     fixtures()
     check_registry(
         entry_ids(json.loads(command(["adt-tools", "list"]))),
@@ -358,9 +378,11 @@ def main():
     parser.add_argument("--network-only", action="store_true", help="Check target network without starting a container")
     parser.add_argument("--inside", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    dev = os.environ.get("ADT_CTF_DEV", "0")
+    require(dev in {"0", "1"}, "ADT_CTF_DEV must be 0 or 1")
     if args.inside:
         if args.level == "cli":
-            cli_smoke()
+            cli_smoke(dev=dev == "1")
         else:
             asyncio.run(mcp_smoke())
         return
@@ -374,6 +396,7 @@ def main():
             "docker", "run", "--rm", "-i", "--network", "none", "--read-only", "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges", "--tmpfs", "/tmp", "--tmpfs", str(SAMPLES),
             "-e", "ADT_CTF_OFFENSIVE=0", "-e", "ADT_CTF_R2=0", "-e", "TERM=dumb", "-e", "HOME=/tmp",
+            "-e", f"ADT_CTF_DEV={dev}",
             "--entrypoint", "/opt/tools/ghidra-mcp/venv/bin/python", args.image,
             "-", "--inside", "--level", args.level,
         ],

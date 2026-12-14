@@ -197,3 +197,39 @@ ropper 的原生交叉验证见 `evidence/ctf-step6-rerun/step6c-ropper-native-e
 - `docker/pins/ctf-asset-digests.tsv` 汇总本轮更新后的 25 个固定版本、资产 SHA-256 与来源 URL，构建阶段与 CI 逐项比对；VM 原件位于 `evidence/ctf-asset-digests.tsv`。
 - 快照 133 的 `/opt/tools/jwt_tool` 工作树不含 `.git`，镜像层已移除版本目录。`jwt_tool.py` 的 SHA-256 与上游 `v2.3.0` 标签文件一致，版本归属据此确定；比对记录见 `docs/evidence/jwt-tool-vhdx.md`（VM 原件在 `evidence/jwt-tool-vhdx.md`）。
 - ProjectDiscovery 的 httpx 与 katana 在快照 147 中是 `(devel)` Go 构建，与 `v1.13.1`/`v1.9.0` release 资产不是同一构建，部署以 release 资产为准。
+
+## Step 9 全量入档（候选草案，2026-12-14）
+
+以下为 Step 9 全量档候选清单与定版取证，**尚未落地构建**（仅清单与可行性验证）。三项工具与 dev 六项均不新增 MCP 入口：仅以 CLI / rexec 使用，核心 12 个 ID 与 CTF 7 个 ID 保持不变。
+
+### 分析档增补（三项）
+
+| 工具 | 档位 | 安装路线 | 定版 | 资产 SHA-256 | MCP 映射 | 网络需求 | 许可标识 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| bulk-extractor | 分析 | 官方 release 源码 tarball，`./configure --prefix=/opt/bulk_extractor && make install` | `v2.2.0` | `bulk_extractor-2.2.0.tar.gz` `b9e15d40d711aa43590e1bf1a25d30943e3bad8371281d7c80d3803a6f34c268`（14,655,863 B） | 仅 CLI / rexec，0 新入口 | 离线 | GPL-3.0-or-later（NPS 原创部分为美国政府公有领域，第三方位见 `licenses/`） |
+| RsaCtfTool | 分析 | 定版 commit 源码解包到 `/opt/tools/RsaCtfTool`，依赖进独立 venv（Python 3.13） | `6b414d6cf70853b4c769e65a72e33366cd176e4c`（2026-12-13 master HEAD，无 tag；VM 实测，上游取证表留 UNVERIFIED） | 定版 tarball `d28ca65feac127c726ab2fab4f0a25e664b9f8f6cd4f9ec9cee8cdb3e2c462e6`（4,688,406 B，VM 实测） | 仅 CLI / rexec，0 新入口 | 本地解析离线；FactorDB 等外部查询默认禁用（隔离网络） | MIT |
+| dsinternals | 分析 | PyPI wheel，独立 venv | `1.2.5`（VM 实测，上游取证表留 UNVERIFIED） | `dsinternals-1.2.5-py3-none-any.whl` `25c544558381a86644fc6ef3b131f2a7450675b35e324553cb414b696d86d7bd`（200,448 B，VM 实测） | 仅 CLI / rexec，0 新入口 | 离线（本地 ntds.dit 等解析） | MIT |
+
+### Dev 档定版（六项）
+
+| 工具 | 档位 | 安装路线 | 定版 | 资产 SHA-256 | MCP 映射 | 网络需求 | 许可标识 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Node.js | dev | apt，trixie/main | `20.19.2+dfsg-1+deb13u3` | `nodejs_20.19.2+dfsg-1+deb13u3_amd64.deb` `2f30b056911388a3abf27d015eda858bf5b76abfeb7f43b82c3cc35231f1c8bc` | — | 离线 | MIT |
+| npm | dev | apt，trixie/main | `9.2.0~ds1-3` | `npm_9.2.0~ds1-3_all.deb` `1dda3b5d8ebcd9c88de0a697f2c7b3d893fd130d9bd2bafb7f237ce46aec9271` | — | 离线 | Artistic-2.0 |
+| Yarn | dev | apt，trixie/main（`yarnpkg`） | `4.1.0+dfsg-1` | `yarnpkg_4.1.0+dfsg-1_all.deb` `76532a1431fe01bb36dbfd483cc296e2d47a311944214ac678c15dd519524e2f` | — | 离线 | BSD-2-Clause |
+| PostgreSQL | dev | apt，trixie/main | `17+278+deb13u1`（服务包 `postgresql-17 17.12-0+deb13u1`） | meta `36564098f72d51564632276324d4dae7f8c75474eebed4ad54ad6f18cadaaf12`；`postgresql-17` `72443dcedfa0bdfa79dafdf414c18498b89929eeee1555e987c87154f3082fea` | — | 离线 | PostgreSQL |
+| Git | dev | apt，trixie/main | `1:2.47.3-0+deb13u1` | `git_2.47.3-0+deb13u1_amd64.deb` `3e35662fd5c46add561703e54031a1d8ad9df45811927689f0a51122b13be722` | — | 离线 | GPL-2.0-only |
+| Python 3.11 | dev | python.org 源码 tarball，独立前缀构建 | `3.11.18` | `Python-3.11.18.tgz` `5f62711b12470fd435f83f1451c1b1ef4a179aebc715c716874b0967567d814e`（26,617,062 B） | — | 离线 | PSF-2.0 |
+
+dev 配套：uv 官方 GitHub release `0.13.15`，`uv-x86_64-unknown-linux-gnu.tar.gz`（17,665,243 B），SHA-256 `0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab`（官方 `.sha256` 资产），许可 Apache-2.0 OR MIT；用于 Python 3.11 的获取与锁定。
+
+偏差（详见 `evidence/ctf-step9/step9a-feasibility.md`）：PostgreSQL 17（VHDX 原盘 18+290 / postgresql-18 18.4-1）、Yarn 4.1.0（原盘 `/opt/yarn-v1.22.22`）、Node.js 原盘版本未记录、bulk-extractor 2.1.1+git20260109 → v2.2.0、RsaCtfTool 由"排除"改为 HEAD 源码入档。
+### 构建注记（Step 9b）
+
+- **bulk-extractor / multi-stage**：新增 `bulk-extractor-builder` 阶段，`FROM debian:13-slim@sha256:8aa5a7bf…`（与核心镜像同一 debian 索引 digest）；构建依赖（build-essential、zlib/expat/ewf/ssl/re2/sqlite3 的 -dev、pkg-config、flex）只存在于该阶段。最终镜像仅 `COPY --from` stripped 二进制（21.7 MB）并 apt 安装运行时五库 `libewf2 libexpat1 libssl3t64 libre2-11 libsqlite3-0`；层内 `ldd` 缺失即失败。
+- **`-Wno-error` 固定**：Debian 13 的 libexpat 2.9 将 `XML_GetCurrentLineNumber` 标为 deprecated，上游 configure 强制 `-Werror`；构建命令固定为 `make CXXFLAGS="-O2 -O3 -g -Wno-error=deprecated-declarations"`，不改上游源码。
+- **RsaCtfTool 定版**：commit `6b414d6c…` 的 codeload tarball（sha256 `d28ca65f…` 校验）解包到 `/opt/tools/RsaCtfTool`；独立 venv 按 `requirements.txt` 安装，`pip freeze` 写入 `/opt/pins/rsactftool-freeze.txt` 作为传递依赖锁定。
+- **dsinternals**：PyPI wheel `1.2.5`（sha256 `25c54455…`）装入 offensive venv。
+- **dev 门控**：`ARG ADT_CTF_DEV=0`（compose 透传同名变量，`ctf-compose.sh` 对 0/1 以外取值 exit 2）；默认 0 时该层只 echo 并 `exit 0`，零增量。为 1 时 apt 定版 nodejs/npm/yarnpkg/postgresql-17/git，源码构建 Python 3.11.18（`--without-ensurepip`，未启用 `--enable-optimizations`，以控制构建时长）与 uv 0.13.15（官方 sha256）。
+- **四偏差**：PostgreSQL 17（原盘 18）、Yarn 4.1.0（原盘 1.22.22）、Node.js 原盘版本未记录、bulk-extractor 2.1.1 → 2.2.0；详见 `evidence/ctf-step9/step9a-feasibility.md`。
+- **pins**：`docker/pins/ctf-asset-digests.tsv` 已补 3 个上游资产 + 5 个 Debian 包（共新增 10 行，含 RsaCtfTool/dsinternals 的 VM 实测值）。

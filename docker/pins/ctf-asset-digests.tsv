@@ -25,3 +25,13 @@ evil-winrm	offensive	4.1	evil-winrm-4.1.gem	0bfa3080129c664de4a70f01477742dddf79
 httpx	offensive	1.13.1	httpx_1.13.1_linux_amd64.zip	04c90929d8b20afec1ba859036beb86277cefa91e48adeff770137c9b37a9866			https://github.com/projectdiscovery/httpx/releases/tag/v1.13.1
 katana	offensive	1.9.0	katana_1.9.0_linux_amd64.zip	143281b738bfc745469447930529c085ac84122cf5c94ed25ed54542f1a8f59f			https://github.com/projectdiscovery/katana/releases/tag/v1.9.0
 certipy-ad	offensive	5.1.0	certipy_ad-5.1.0-py3-none-any.whl	0ff0d0b78cb1d83349d3ee93fafc2c870198cd36fc59a6d40f0827fe187b5077			https://pypi.org/project/certipy-ad/5.1.0/#files
+bulk-extractor	analysis	v2.2.0	bulk_extractor-2.2.0.tar.gz	b9e15d40d711aa43590e1bf1a25d30943e3bad8371281d7c80d3803a6f34c268			https://github.com/simsong/bulk_extractor/releases/tag/v2.2.0
+RsaCtfTool	analysis	6b414d6cf70853b4c769e65a72e33366cd176e4c	rsactftool-6b414d6.tar.gz	d28ca65feac127c726ab2fab4f0a25e664b9f8f6cd4f9ec9cee8cdb3e2c462e6			https://github.com/RsaCtfTool/RsaCtfTool/commit/6b414d6cf70853b4c769e65a72e33366cd176e4c
+dsinternals	analysis	1.2.5	dsinternals-1.2.5-py3-none-any.whl	25c544558381a86644fc6ef3b131f2a7450675b35e324553cb414b696d86d7bd			https://pypi.org/project/dsinternals/1.2.5/#files
+Python	dev	3.11.18	Python-3.11.18.tgz	5f62711b12470fd435f83f1451c1b1ef4a179aebc715c716874b0967567d814e			https://www.python.org/ftp/python/3.11.18/
+uv	dev	0.13.15	uv-x86_64-unknown-linux-gnu.tar.gz	0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab			https://github.com/astral-sh/uv/releases/tag/0.13.15
+nodejs	dev	20.19.2+dfsg-1+deb13u3	nodejs_20.19.2+dfsg-1+deb13u3_amd64.deb	2f30b056911388a3abf27d015eda858bf5b76abfeb7f43b82c3cc35231f1c8bc			https://deb.debian.org/debian/pool/main/n/nodejs/nodejs_20.19.2+dfsg-1+deb13u3_amd64.deb
+npm	dev	9.2.0~ds1-3	npm_9.2.0~ds1-3_all.deb	1dda3b5d8ebcd9c88de0a697f2c7b3d893fd130d9bd2bafb7f237ce46aec9271			https://deb.debian.org/debian/pool/main/n/npm/npm_9.2.0~ds1-3_all.deb
+yarnpkg	dev	4.1.0+dfsg-1	yarnpkg_4.1.0+dfsg-1_all.deb	76532a1431fe01bb36dbfd483cc296e2d47a311944214ac678c15dd519524e2f			https://deb.debian.org/debian/pool/main/n/node-yarnpkg/yarnpkg_4.1.0+dfsg-1_all.deb
+postgresql-17	dev	17.12-0+deb13u1	postgresql-17_17.12-0+deb13u1_amd64.deb	72443dcedfa0bdfa79dafdf414c18498b89929eeee1555e987c87154f3082fea			https://deb.debian.org/debian/pool/main/p/postgresql-17/postgresql-17_17.12-0+deb13u1_amd64.deb
+git	dev	1:2.47.3-0+deb13u1	git_2.47.3-0+deb13u1_amd64.deb	3e35662fd5c46add561703e54031a1d8ad9df45811927689f0a51122b13be722			https://deb.debian.org/debian/pool/main/g/git/git_2.47.3-0+deb13u1_amd64.deb
