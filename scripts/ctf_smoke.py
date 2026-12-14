@@ -98,7 +98,7 @@ def check_registry(core, profile):
 
 
 def check_step9_cli_presence(dev):
-    required = ["/usr/local/bin/bulk_extractor"]
+    required = ["/usr/local/bin/bulk_extractor", "/usr/local/bin/RsaCtfTool"]
     if dev:
         required.extend([
             "/usr/bin/node", "/usr/bin/npm", "/usr/bin/yarnpkg", "/usr/bin/psql",
@@ -107,6 +107,12 @@ def check_step9_cli_presence(dev):
         ])
     missing = [tool for tool in required if shutil.which(tool) is None]
     require(not missing, f"Missing CTF executables: {', '.join(missing)}")
+    # Step 9c: RsaCtfTool wrapper (PYTHONPATH=/opt/tools/RsaCtfTool/src + venv python) must exit 0.
+    command(["/usr/local/bin/RsaCtfTool", "--help"])
+    # Step 9c: offensive images carry the offensive venv; default/r2/dev images do not.
+    offensive_python = "/opt/venvs/offensive/bin/python"
+    if os.path.exists(offensive_python):
+        command([offensive_python, "-c", "import dsinternals"])
 
 
 def cli_smoke(dev=False):
