@@ -1,5 +1,7 @@
 # CTF 第三方许可
 
+本目录收录 64 项清单条目与 101 份许可、版权和随附声明原文。
+
 此目录随仓库维护 CTF profile 的直接工具、关键随附组件和选装条款。Debian 声明提取自 Kali VM 验证的 Debian 13 分析镜像 `ab07ee3a`，选装 Debian 包使用发行方版权文件。上游资产的原文保留各自的版权保留和逐文件例外。构建对应版本见[工具清单](../../../docs/ctf-tools-inventory.md)和[固定资产](../../pins/README.md)。
 
 | 工具 | 档位或用途 | 许可摘要 | 全文与来源 |
@@ -58,6 +60,16 @@
 | evil-winrm | 选装 | LGPL-3.0 | [opt-in/evil-winrm.LICENSE](opt-in/evil-winrm.LICENSE) · [原始来源](https://github.com/Hackplayers/evil-winrm/blob/v4.1/LICENSE) |
 | ProjectDiscovery httpx | 选装 | MIT | [opt-in/pd-httpx.LICENSE.md](opt-in/pd-httpx.LICENSE.md) · [原始来源](https://github.com/projectdiscovery/httpx/blob/ac49362e697d1fee1da9f800d5506ff9b4ce159b/LICENSE.md) |
 | ProjectDiscovery katana | 选装 | MIT | [opt-in/pd-katana.LICENSE.md](opt-in/pd-katana.LICENSE.md) · [原始来源](https://github.com/projectdiscovery/katana/blob/886ef331c50a312f4494e4835aa5acf3614986c4/LICENSE.md) |
+| bulk-extractor | 分析 | 美国政府公有领域、GPL-3.0-or-later 及随附组件许可 | [上游声明](analysis/bulk-extractor/LICENSE.md) · [GPL-3 全文](common/GPL-3) · [随附原文](analysis/bulk-extractor/vendored/) |
+| RsaCtfTool | 分析候选 | MIT（上游当前许可，部署定版待补） | [上游许可](analysis/rsactftool.LICENSE.txt) |
+| dsinternals | 选装候选 | MIT（原文由 Debian 源码镜像核对，部署定版待补） | [许可全文](opt-in/dsinternals.LICENSE) |
+| Node.js | dev | MIT（Debian Expat）及逐文件条款 | [Debian 版权原文](dev/nodejs.copyright) |
+| npm | dev | Artistic-2.0，随附组件按 Debian 声明 | [Debian 版权原文](dev/npm.copyright) |
+| Yarn | dev | BSD-2-Clause、MIT 及逐文件条款 | [Debian 版权原文](dev/yarnpkg.copyright) |
+| PostgreSQL 17 | dev | PostgreSQL，Debian 管理脚本 GPL-2.0-or-later | [数据库原文](dev/postgresql-17.copyright) · [管理脚本原文](dev/postgresql-common.copyright) · [客户端管理原文](dev/postgresql-client-common.copyright) |
+| CPython 3.11 | dev | PSF 及随附组件条款 | [3.11.18 发布包原文](dev/cpython-3.11.LICENSE) |
+| uv | dev | Apache-2.0 OR MIT | [Apache-2.0](dev/uv.LICENSE-APACHE) · [MIT](dev/uv.LICENSE-MIT) |
+| Git | dev | GPL-2.0-only 为主，含逐文件例外 | [Debian 版权原文](dev/git.copyright) |
 
 ## 通用许可全文
 
