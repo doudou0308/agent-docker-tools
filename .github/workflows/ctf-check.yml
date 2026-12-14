@@ -134,7 +134,7 @@ jobs:
           retention-days: 1
 
   layer-sizes:
-    needs: [core-build, default-build, r2-build, offensive-build]
+    needs: [core-build, default-build, r2-build, offensive-build, dev-build]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -143,6 +143,7 @@ jobs:
       DEFAULT_SIZES: ${{ needs.default-build.outputs.sizes }}
       R2_SIZES: ${{ needs.r2-build.outputs.sizes }}
       OFFENSIVE_SIZES: ${{ needs.offensive-build.outputs.sizes }}
+      DEV_SIZES: ${{ needs.dev-build.outputs.sizes }}
       PROFILE_SIZES: ${{ inputs.size_metadata }}
     steps:
       - name: Report image and layer sizes
@@ -552,3 +553,111 @@ jobs:
         if: always()
         run: |
           ADT_CTF_NET=off bash docker/ctf/ctf-compose.sh down || true
+
+  dev-build:
+    needs: [core-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+      DEV_IMAGE: adt-ctf-dev-ci:local
+    outputs:
+      sizes: ${{ steps.measure.outputs.sizes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: adt-core-image
+      - name: Load the shared core image
+        run: |
+          gunzip -c core-image.tar.gz | docker load
+          docker image inspect "$CORE_IMAGE" >/dev/null
+      - name: Build the dev profile
+        run: |
+          docker build --provenance=false --sbom=false --progress plain --file Dockerfile.ctf \
+            --build-arg CORE_IMAGE="$CORE_IMAGE" \
+            --build-arg ADT_CTF_DEV=1 \
+            --build-arg ADT_CTF_OFFENSIVE=0 \
+            --build-arg ADT_CTF_R2=0 \
+            --tag "$DEV_IMAGE" .
+      - name: Measure the dev image
+        id: measure
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import subprocess
+
+          def output(*argv):
+              return subprocess.check_output(argv, text=True).strip()
+
+          def measure(ref):
+              image = json.loads(output("docker", "image", "inspect", ref))[0]
+              api = output("docker", "version", "--format", "{{.Server.APIVersion}}")
+              context = output("docker", "context", "inspect", "--format", '{{(index .Endpoints "docker").Host}}')
+              socket_path = context.removeprefix("unix://")
+              history_url = f"http://localhost/v{api}/images/{image['Id']}/history"
+              history = json.loads(output("curl", "--fail", "--silent", "--show-error", "--unix-socket", socket_path, history_url))
+              return image, [entry["Size"] for entry in reversed(history)]
+
+          core, _ = measure(os.environ["CORE_IMAGE"])
+          image, history_sizes = measure(os.environ["DEV_IMAGE"])
+          report = {
+              "id": image["Id"],
+              "base_id": core["Id"],
+              "bytes": image["Size"],
+              "rootfs_layers": len(image["RootFS"]["Layers"]),
+              "history_sizes": history_sizes,
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              print("sizes=" + json.dumps(report, separators=(",", ":")), file=handle)
+          PYTHON
+      - name: Export the dev image for smoke jobs
+        run: docker save "$DEV_IMAGE" | gzip -1 > dev-image.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adt-ctf-dev-image
+          path: dev-image.tar.gz
+          retention-days: 1
+
+  dev-smoke:
+    needs: [core-build, dev-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CORE_IMAGE: adt-core-ctf-ci:local
+      DEV_IMAGE: adt-ctf-dev-ci:local
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: adt-core-image
+      - uses: actions/download-artifact@v4
+        with:
+          name: adt-ctf-dev-image
+      - name: Load the shared core and dev images
+        run: |
+          gunzip -c core-image.tar.gz | docker load
+          docker image inspect "$CORE_IMAGE" >/dev/null
+          gunzip -c dev-image.tar.gz | docker load
+          docker image inspect "$DEV_IMAGE" >/dev/null
+      - name: Dev profile fail-fast (ADT_CTF_DEV must be 0 or 1)
+        run: |
+          set -euo pipefail
+          for mode in 0 1; do
+            ADT_CTF_DEV="$mode" bash docker/ctf/ctf-compose.sh config --quiet
+          done
+          for mode in 2 invalid; do
+            status=0
+            ADT_CTF_DEV="$mode" bash docker/ctf/ctf-compose.sh config --quiet || status=$?
+            if [[ $status -ne 2 ]]; then
+              echo "Expected exit 2 for ADT_CTF_DEV=$mode, got $status" >&2
+              exit 1
+            fi
+          done
+      - name: Dev profile smoke (cli, dev presence)
+        run: ADT_CTF_NET=off ADT_CTF_DEV=1 python3 scripts/ctf_smoke.py --level cli --image "$DEV_IMAGE"
+      - name: Dev profile isolation (off)
+        run: |
+          ADT_CTF_NET=off bash docker/ctf/ctf-compose.sh config --format json |
+            python3 -c 'import json, sys; d = json.load(sys.stdin); assert d["networks"]["isolated"]["internal"] is True; assert set(d["services"]["agent"]["networks"]) == {"isolated"}; print("dev smoke isolation: isolated internal, ADT_CTF_NET=off")'
