@@ -380,4 +380,4 @@ RUN set -eu; \
     rm -rf uv.tar.gz uv-x86_64-unknown-linux-gnu; \
     rm -rf /var/lib/apt/lists/*; \
     /opt/python/3.11/bin/python3.11 --version; \
-    node --version; npm --version; yarn --version; psql --version; git --version; uv --version
+    node --version; npm --version; yarnpkg --version; psql --version; git --version; uv --version
