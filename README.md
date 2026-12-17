@@ -384,6 +384,7 @@ python3 scripts/package_core.py "$CORE_ZIP" --verify "$EXPECTED_SHA256"
 | --- | --- |
 | 构建核心版、传输镜像、排查启动问题 | [核心版说明](docs/core-release.md) · [日常操作](docs/operations.md) |
 | 配置 DSH、IDE 或远程 Docker 主机 | [Agent 工作区](agent-work/README.md) · [DSH 注册示例](agent-work/dsh-registration.yml) · [IDE 配置](agent-work/.mcp.json) |
+| 查看 Windows 本机测试结果 | [Windows 离线客户端验证记录](docs/evidence/windows-offline-validation-2026-12-17.md) |
 | 查工具版本、入口和执行限制 | [CTF 工具清单](docs/ctf-tools-inventory.md) · [CTF Profile 说明](docs/ctf-profile.md) |
 | 核对构建环境与隔离设置 | [核心 Compose](docker-compose.yml) · [CTF 覆盖文件](compose.ctf.yml) · [环境变量示例](.env.example) |
 
