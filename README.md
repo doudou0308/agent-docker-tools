@@ -80,6 +80,8 @@ docker compose exec -T agent adt-tools run file_type hello.txt
 
 > 请用 adt-toolbox 看一下 `challenge.bin` 是什么文件，算出 SHA-256。如果是 ELF，再告诉我它的架构和字节序，并指出你依据的输出。
 
+[DSH 子 Agent 静态附件复测](docs/dsh-static-benchmark.md)记录了 Windows + Kali 组合中，缩小工具范围前后的首轮输入量、延迟和工具核对结果。
+
 ### 选择 CTF 档位
 
 默认分析档复用核心镜像。首次构建顺序和启动命令见 [CTF Profile 的默认分析档](docs/ctf-profile.md#启用默认分析档)。
