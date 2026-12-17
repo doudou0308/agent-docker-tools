@@ -4,7 +4,7 @@
 
 agent-docker-tools 是面向 CTF 与网络安全分析的 Linux amd64 Docker 工具集，让 DSH 或 IDE 里的 Agent 通过 MCP 检查本地文件、ELF 和归档，或用 Ghidra 查看函数伪代码。
 
-[快速开始](#快速开始) · [接入 DSH](#接入-dsh) · [五档对照](#五档对照) · [镜像体积](#镜像体积) · [离线安装](#离线安装) · [文档索引](#文档索引)
+[快速开始](#快速开始) · [接入 DSH](#接入-dsh) · [接入 TRAE](agent-work/README.md#trae-连接-kali-docker) · [五档对照](#五档对照) · [镜像体积](#镜像体积) · [离线安装](#离线安装) · [文档索引](#文档索引)
 
 ## 五档对照
 
@@ -36,7 +36,7 @@ agent-docker-tools 是面向 CTF 与网络安全分析的 Linux amd64 Docker 工
 
 ## 快速开始
 
-使用 DSH 可以直接复制[配置提示词](#接入-dsh)。手动验证需要一台装有 Docker Engine 和 Docker Compose 的 Linux amd64 主机。以下命令都在仓库根目录执行。约 2 GiB 内存的主机可先看[小内存配置](#小内存主机)。
+使用 DSH 可以直接复制[配置提示词](#接入-dsh)。Windows 上的 TRAE 可以[通过 SSH 接入 Kali 的工具箱](agent-work/README.md#trae-连接-kali-docker)。手动验证需要一台装有 Docker Engine 和 Docker Compose 的 Linux amd64 主机。以下命令都在仓库根目录执行。约 2 GiB 内存的主机可先看[小内存配置](#小内存主机)。
 
 ### 识别第一个文件
 
@@ -384,6 +384,7 @@ python3 scripts/package_core.py "$CORE_ZIP" --verify "$EXPECTED_SHA256"
 | --- | --- |
 | 构建核心版、传输镜像、排查启动问题 | [核心版说明](docs/core-release.md) · [日常操作](docs/operations.md) |
 | 配置 DSH、IDE 或远程 Docker 主机 | [Agent 工作区](agent-work/README.md) · [DSH 注册示例](agent-work/dsh-registration.yml) · [IDE 配置](agent-work/.mcp.json) |
+| 查看 Windows 本机测试结果 | [Windows 离线客户端验证记录](docs/evidence/windows-offline-validation-2026-12-17.md) |
 | 查工具版本、入口和执行限制 | [CTF 工具清单](docs/ctf-tools-inventory.md) · [CTF Profile 说明](docs/ctf-profile.md) |
 | 核对构建环境与隔离设置 | [核心 Compose](docker-compose.yml) · [CTF 覆盖文件](compose.ctf.yml) · [环境变量示例](.env.example) |
 

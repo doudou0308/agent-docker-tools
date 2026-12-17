@@ -34,6 +34,7 @@ class CorePackageTests(unittest.TestCase):
             "SHA256SUMS",
             "docs/operations.md",
             "agent-work/README.md",
+            "agent-work/adt-toolbox-kali.mcp.json",
             "agent-work/dsh-registration.yml",
             "compose.hardened.yml",
             "docker-compose.yml",
