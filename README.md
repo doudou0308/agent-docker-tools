@@ -4,7 +4,7 @@
 
 agent-docker-tools 是面向 CTF 与网络安全分析的 Linux amd64 Docker 工具集，让 DSH 或 IDE 里的 Agent 通过 MCP 检查本地文件、ELF 和归档，或用 Ghidra 查看函数伪代码。
 
-[快速开始](#快速开始) · [接入 DSH](#接入-dsh) · [五档对照](#五档对照) · [镜像体积](#镜像体积) · [离线安装](#离线安装) · [文档索引](#文档索引)
+[快速开始](#快速开始) · [接入 DSH](#接入-dsh) · [接入 TRAE](agent-work/README.md#trae-连接-kali-docker) · [五档对照](#五档对照) · [镜像体积](#镜像体积) · [离线安装](#离线安装) · [文档索引](#文档索引)
 
 ## 五档对照
 
@@ -36,7 +36,7 @@ agent-docker-tools 是面向 CTF 与网络安全分析的 Linux amd64 Docker 工
 
 ## 快速开始
 
-使用 DSH 可以直接复制[配置提示词](#接入-dsh)。手动验证需要一台装有 Docker Engine 和 Docker Compose 的 Linux amd64 主机。以下命令都在仓库根目录执行。约 2 GiB 内存的主机可先看[小内存配置](#小内存主机)。
+使用 DSH 可以直接复制[配置提示词](#接入-dsh)。Windows 上的 TRAE 可以[通过 SSH 接入 Kali 的工具箱](agent-work/README.md#trae-连接-kali-docker)。手动验证需要一台装有 Docker Engine 和 Docker Compose 的 Linux amd64 主机。以下命令都在仓库根目录执行。约 2 GiB 内存的主机可先看[小内存配置](#小内存主机)。
 
 ### 识别第一个文件
 

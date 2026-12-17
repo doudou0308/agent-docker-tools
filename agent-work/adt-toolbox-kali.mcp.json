@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "adt-toolbox": {
+      "command": "ssh",
+      "args": [
+        "-T",
+        "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=yes",
+        "-o", "ConnectTimeout=10",
+        "kali-docker",
+        "docker", "exec", "-i", "agent-docker-tools", "adt-tools", "mcp"
+      ]
+    }
+  }
+}

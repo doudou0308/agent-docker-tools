@@ -20,6 +20,7 @@ FILES = {
     "README.md": "docs/core-release.md",
     "agent-work/.mcp.json": "agent-work/.mcp.json",
     "agent-work/README.md": "agent-work/README.md",
+    "agent-work/adt-toolbox-kali.mcp.json": "agent-work/adt-toolbox-kali.mcp.json",
     "agent-work/dsh-registration.yml": "agent-work/dsh-registration.yml",
     "compose.hardened.yml": "compose.hardened.yml",
     "compose.offline.yml": "compose.offline.yml",
