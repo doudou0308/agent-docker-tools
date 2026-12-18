@@ -1,0 +1,182 @@
+"""Prepare a portable Strata model once, then serve on loopback offline."""
+import argparse
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+RUNTIME = ROOT / "runtime"
+PORT = int(os.environ.get("QWEN4_PORT", "8080"))
+STATE = ROOT / "state" / str(PORT)
+SOURCES = json.loads((ROOT / "sources.json").read_text(encoding="utf-8"))
+MODEL = "qwen4-35b-a3b-ud-iq4_xs"
+TRUNK = "trunk40-UD-IQ4_XS.gguf"
+PROFILE = "expert-profile-40x256.bin"
+PLE = SOURCES["ple"][0].split("/")[-1]
+VISION = "mmproj-BF16.gguf"
+TRUNK_HASH = "2d1d1cd54a2020ada6740f8b629ab2a82348f710751d67750ba477958e6fe7f7"
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(4 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def download(item):
+    url, size, sha = item
+    path = ROOT / "downloads" / url.split("/")[-1]
+    path.parent.mkdir(exist_ok=True)
+    print("Checking", path.name, flush=True)
+    if not path.exists():
+        part = path.with_name(path.name + ".part")
+        if not part.exists() or part.stat().st_size < size:
+            subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32/curl.exe"),
+                            "-q", "-fL", "--proto", "=https", "--proto-redir", "=https",
+                            "--retry", "3", "-C", "-", "-o", str(part), url], check=True)
+        if part.stat().st_size != size or digest(part) != sha:
+            raise ValueError(f"Bad download. Move aside and retry: {part}")
+        part.rename(path)
+    elif path.stat().st_size != size or digest(path) != sha:
+        raise ValueError(f"Unexpected cached file: {path}")
+    return path
+
+
+def unpack(archive, dest, marker):
+    temp = dest.with_suffix(".unpack")
+    temp.mkdir()
+    subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32/tar.exe"),
+                    "-xf", archive.name, "-C", str(temp)], cwd=archive.parent, check=True)
+    found, = temp.rglob(marker)
+    found.parent.rename(dest)
+
+
+def prepare():
+    if RUNTIME.exists():
+        raise ValueError("runtime already exists. Run verify or prepare in a new folder.")
+    files = {key: download(item) for key, item in SOURCES.items()}
+    with tempfile.TemporaryDirectory(prefix=".build-", dir=ROOT) as tmp:
+        stage = Path(tmp) / "runtime"
+        stage.mkdir()
+        ctl = stage / "control"
+        unpack(files["control"], ctl, "strata.py")
+        unpack(files["engine"], stage / "engine", "engine-component.json")
+        py = ctl / "python/python.exe"
+        trunk = stage / TRUNK
+        for tool, args in (
+            ("qwen4_split_gguf", ["--gguf", files["shard"], "--out", trunk]),
+            ("iq_pack", ["--gguf", trunk, "--out", stage / "pack", "--compat-bf16"]),
+            ("qwen4_mtp_rt", ["--gguf", files["shard"], "--out", stage / "mtp", "--experts", "native"]),
+        ):
+            subprocess.run([py, "-B", ctl / "tools" / (tool + ".py"), *args], cwd=ctl, check=True)
+        if digest(trunk) != TRUNK_HASH:
+            raise ValueError("Trunk differs from reference build")
+        subprocess.run([py, "-B", "-c", "import sys; from pathlib import Path; "
+                        "from strata_control.qwen4_family import write_uniform_profile; "
+                        "write_uniform_profile(Path(sys.argv[1]))", stage / PROFILE], cwd=ctl, check=True)
+        shutil.copyfile(ctl / "data/draft_vocab.bin", stage / "mtp/draft_vocab.bin")
+        for key in ("ple", "vision"):
+            shutil.copyfile(files[key], stage / files[key].name)
+        seal(stage)
+        stage.rename(RUNTIME)
+    print("Ready. Keep runtime with model.cmd and model.py. downloads is only a cache.")
+
+
+def seal(stage):
+    meta = stage / "pack/compat-bf16.json"
+    info = json.loads(meta.read_text(encoding="utf-8"))
+    info["source"] = TRUNK
+    meta.write_text(json.dumps(info, indent=2), encoding="utf-8")
+    lines = [digest(p) + "  " + p.relative_to(stage).as_posix() for p in sorted(stage.rglob("*"))
+             if p.is_file() and p != stage / "SHA256SUMS"]
+    (stage / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("Indexed", len(lines), "files")
+
+
+def verify():
+    lines = (RUNTIME / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    expected = {TRUNK: TRUNK_HASH, PLE: SOURCES["ple"][2], VISION: SOURCES["vision"][2]}
+    required = set(expected) | {"control/python/python.exe", "engine/strata.exe",
+                                "pack/dense.bin", "mtp/experts.bin", PROFILE}
+    for line in lines:
+        sha, name = line.split("  ", 1)
+        path = (RUNTIME / name).resolve()
+        if RUNTIME not in path.parents or sha != expected.get(name, sha) or digest(path) != sha:
+            raise ValueError(f"Verification failed: {name}")
+        required.discard(name)
+    if required:
+        raise ValueError(f"Incomplete manifest: {sorted(required)}")
+    print("Verified", len(lines), "files")
+
+
+def start():
+    r = RUNTIME
+    ctl = r / "control"
+    engine = r / "engine"
+    if not (r / "SHA256SUMS").is_file():
+        raise ValueError("Missing runtime. Run model.cmd prepare first.")
+    STATE.mkdir(parents=True, exist_ok=True)
+    args = ["--pack", r / "pack", "--native", r / TRUNK, "--native-dense-gguf", r / TRUNK,
+            "--ple-gguf", r / PLE, "--expert-profile", r / PROFILE, "--expert-cache", "auto",
+            "--spec", "2", "--mmap-experts", "--conversation-cache-mib", "0", "--adapt-every", "8",
+            "--max-context", "524288", "--kv", "q4_0", "--prefill", "4096", "--kv-resident", "8192",
+            "--pool-workers", "7", "--resident-budget-gib", "8", "--adapt-async", "1",
+            "--prompt-cache-tail", "--vision", "--vram-reserve-mib", "256"]
+    env = {"STRATA_KV_GROW": "0", "STRATA_FILE_RELEASE": "1", "STRATA_UNBUFFERED_LOAD": "0"}
+    cfg = dict(exe=engine / "strata.exe", args=args, cwd=ctl, terminal_root=ctl, lib_dirs=[engine],
+               tokenizer=r / "pack/tokenizer", model_name=MODEL, arch="qwen4exp_q4_lite",
+               log=STATE / "engine.log", host="127.0.0.1", port=PORT, open_browser=False,
+               drafting="off", effort="low", thinking="on", qwen4_mtp=r / "mtp",
+               qwen4_mtp_mode="on", qwen4_mtp_spec=2, gpu=0, gpus_asked=True, env=env,
+               vision=dict(exe=engine / "strata-vision.exe", mmproj=r / VISION, model=r / TRUNK,
+                           gpu=False, max_tokens=512), lazy_load=True, idle_unload_s=300,
+               fit_max_tokens=True, codex_compaction_cache=True, backend="cuda", engine_silence_s=600)
+    config = STATE / "server.json"
+    config.write_text(json.dumps(cfg, default=str, indent=2), encoding="utf-8")
+    subprocess.run([ctl / "python/python.exe", "-B", "-m", "serve.server", "--engine", "strata",
+                    "--config", config, "--host", "127.0.0.1", "--port", str(PORT), "--lazy",
+                    "--idle-unload", "300"], cwd=ctl, env={**os.environ, **env}, check=True)
+
+
+def request(path, body=None):
+    conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=300)
+    try:
+        conn.request("POST" if body else "GET", "/v1/" + path, json.dumps(body) if body else None,
+                     {"Content-Type": "application/json"})
+        response = conn.getresponse()
+        if response.status != 200:
+            raise ValueError(f"{path}: HTTP {response.status}")
+        return json.loads(response.read(1 << 20))
+    finally:
+        conn.close()
+
+
+def check():
+    if MODEL not in [entry["id"] for entry in request("models")["data"]]:
+        raise ValueError("Expected model not found: " + MODEL)
+    result = request("chat/completions", {"model": MODEL, "temperature": 0, "max_tokens": 256,
+                     "messages": [{"role": "user", "content": "Reply with only the word READY."}]})
+    answer = result["choices"][0]["message"]["content"]
+    if not answer or "READY" not in answer.upper():
+        raise ValueError("Unexpected response to inference check")
+    print(MODEL, "READY")
+
+
+if __name__ == "__main__":
+    actions = {"prepare": prepare, "verify": verify, "start": start, "check": check}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=actions)
+    try:
+        actions[parser.parse_args().action]()
+    except (OSError, ValueError, KeyError, IndexError, subprocess.CalledProcessError, http.client.HTTPException) as exc:
+        sys.exit(f"Model error: {exc}")
+    except KeyboardInterrupt:
+        sys.exit(130)
