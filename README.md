@@ -6,6 +6,12 @@ agent-docker-tools 是面向 CTF 与网络安全分析的 Linux amd64 Docker 工
 
 [快速开始](#快速开始) · [接入 DSH](#接入-dsh) · [接入 TRAE](agent-work/README.md#trae-连接-kali-docker) · [五档对照](#五档对照) · [镜像体积](#镜像体积) · [离线安装](#离线安装) · [文档索引](#文档索引)
 
+## Windows 本地模型
+
+[Qwen4-35B-A3B 部署说明](windows-qwen4/README.md) · [下载 Windows x64 轻量包](https://github.com/doudou0308/agent-docker-tools/releases/tag/qwen4-windows-v1.0.0)
+
+首次联网准备 Strata 和 UD-IQ4_XS 权重，校验后即可在本机离线启动。模型服务独立运行，默认地址为 `http://127.0.0.1:8080/v1`。
+
 ## 五档对照
 
 先用 **core** 验证一个文本文件。需要分析固件、图片或 Android 字节码时，选择 **default**。r2、offensive 和 dev 的数据分别对应在 default 上单独选装一层的结果。
