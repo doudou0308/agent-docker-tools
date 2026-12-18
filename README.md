@@ -62,6 +62,8 @@ docker compose exec -T agent adt-tools run file_type hello.txt
 
 ### 接入 DSH
 
+已有 DSH 连接时，可直接使用[离线 CTF 附件分析与 flag 验证派发提示词](agent-work/dsh-static-review-prompt.md)。
+
 把下面整段发给能执行终端命令、编辑 DSH 配置的 Agent。Docker 可以在本机，也可以在通过 SSH 连接的 Linux 虚拟机里。
 
 ```text
