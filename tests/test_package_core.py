@@ -1,4 +1,5 @@
 import hashlib
+import os
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,18 @@ from scripts.package_core import ROOT, package
 
 
 class CorePackageTests(unittest.TestCase):
+    def test_cli_preserves_unicode_archive_names_in_redirected_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "核心.zip"
+            command = [sys.executable, ROOT / "scripts/package_core.py", archive]
+            env = {**os.environ, "PYTHONIOENCODING": "ascii"}
+            built = subprocess.run(command, env=env, capture_output=True, check=True)
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            self.assertEqual(built.stdout, f"{digest}  {archive.name}\n".encode("utf-8"))
+            verified = subprocess.run([*command, "--verify", digest], env=env,
+                                      capture_output=True, check=True)
+            self.assertEqual(verified.stdout, f"{archive.name}: OK\n".encode("utf-8"))
+
     def test_verify_cli_accepts_exact_bytes_and_rejects_alterations(self):
         with tempfile.TemporaryDirectory() as directory:
             archive = Path(directory) / "core.zip"

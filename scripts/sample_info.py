@@ -162,12 +162,12 @@ def ensure_distinct_output(output, sample):
 
 def write_report(output, lines):
     if output is None:
+        encoding = getattr(sys.stdout, "encoding", None)
         for line in lines:
-            try:
-                print(line)
-            except UnicodeEncodeError:
-                encoding = sys.stdout.encoding
-                print(line.encode(encoding, "xmlcharrefreplace").decode(encoding))
+            # Preserve names even when stdout silently replaces or drops characters.
+            if encoding and not line.isascii():
+                line = line.encode(encoding, "xmlcharrefreplace").decode(encoding)
+            print(line)
         return
     stream = NamedTemporaryFile(mode="w", encoding="utf-8", errors="backslashreplace", newline="\n",
                                 dir=output.parent, prefix=".adt-report-", delete=False)

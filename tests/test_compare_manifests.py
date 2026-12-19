@@ -63,6 +63,20 @@ class ManifestComparisonTests(unittest.TestCase):
                 self.assertEqual(output.read_bytes(), b"previous")
                 self.assertEqual(result.stdout, b"")
 
+    def test_ambiguous_fields_and_non_json_numbers_cannot_pass_check(self):
+        valid = json.dumps({"name": "a", "sha256": "0" * 64})
+        self.before.write_text(valid, encoding="utf-8")
+        output = self.root / "saved"
+        for field in ('"name":"other"', '"sha256":"' + "1" * 64 + '"',
+                      '"size":NaN', '"size":Infinity', '"size":-Infinity'):
+            with self.subTest(field=field):
+                self.after.write_text("{" + field + "," + valid[1:], encoding="utf-8")
+                output.write_bytes(b"previous")
+                result = self.compare("--check", "--output", output)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(b"after.jsonl:1:", result.stderr)
+                self.assertEqual(output.read_bytes(), b"previous")
+
     def test_empty_manifests_and_output_aliases(self):
         self.before.touch()
         self.after.touch()

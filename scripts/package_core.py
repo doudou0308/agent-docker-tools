@@ -5,6 +5,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import sys
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -88,6 +89,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.archive.suffix.lower() != ".zip":
         parser.error("archive must have a .zip extension")
+    # Preserve the exact filename when the checksum is redirected to a file.
+    sys.stdout.reconfigure(encoding="utf-8", errors="surrogateescape", newline="\n")
     try:
         if args.verify is None:
             print(f"{package(args.archive)}  {args.archive.name}")

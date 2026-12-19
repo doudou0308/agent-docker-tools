@@ -8,12 +8,26 @@ import re
 from sample_info import ensure_distinct_output, write_report
 
 
+def _unique_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"repeated JSON field {key!r}")
+        fields[key] = value
+    return fields
+
+
+def _invalid_number(token):
+    raise ValueError(f"invalid JSON number {token}")
+
+
 def read_manifest(path):
     entries = {}
     with path.open("rb") as stream:
         for number, line in enumerate(stream, 1):
             try:
-                row = json.loads(line.decode("utf-8"))
+                row = json.loads(line.decode("utf-8"), object_pairs_hook=_unique_fields,
+                                 parse_constant=_invalid_number)
                 if not isinstance(row, dict):
                     raise ValueError("expected a JSON object")
                 if "error" in row:
