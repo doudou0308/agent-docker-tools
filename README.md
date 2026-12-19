@@ -432,4 +432,4 @@ python3 scripts/package_core.py "$CORE_ZIP" --verify "$EXPECTED_SHA256"
 | [核心发布检查](.github/workflows/release-check.yml) | 通过 MCP stdio 逐项核对核心工具输出，验证 ELF 反编译、网络隔离、回环端口、非 root 写报告、离线报告和超时回收 | [49328123452](https://github.com/doudou0308/agent-docker-tools/actions/runs/49328123452) |
 | [CTF 隔离与构建检查](.github/workflows/ctf-check.yml) | 10 个 job 覆盖五档构建、样本自检、隔离和分层体积 | [49316565394](https://github.com/doudou0308/agent-docker-tools/actions/runs/49316565394) |
 
-Windows CI 用 Python 3.11 验证宿主机脚本、真实 MCP stdio 会话、路径处理和报告分页。Linux CI 验证容器和镜像。CTF 工作流将一次构建的核心镜像保存为 `adt-core-image`，供派生档复用。镜像构建使用 `--provenance=false --sbom=false`。
+Windows CI 用 Python 3.11 验证宿主机脚本、真实 MCP stdio 会话、路径处理和报告分页，并用模拟响应测试模型自检，无需下载权重。Python 3.12 另跑样本打包与还原测试，覆盖 Windows 文件时间戳差异。Linux CI 验证容器和镜像。CTF 工作流将一次构建的核心镜像保存为 `adt-core-image`，供派生档复用。镜像构建使用 `--provenance=false --sbom=false`。
