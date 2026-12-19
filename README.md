@@ -12,6 +12,8 @@ agent-docker-tools 是面向 CTF 与网络安全分析的 Linux amd64 Docker 工
 
 首次联网准备 Strata 和 UD-IQ4_XS 权重，校验后即可在本机离线启动。模型服务独立运行，默认地址为 `http://127.0.0.1:8080/v1`。
 
+模型就绪后，可用 [Windows 离线客户端](docs/windows-offline-cli.md) 提交题面、线索和最多 8 份附件，保存中文 Markdown 报告。已有便携目录时，按[校验与启动说明](docs/windows-offline-bundle.md)运行。可选的本机 Kali 复核默认关闭。
+
 ## 五档对照
 
 先用 **core** 验证一个文本文件。需要分析固件、图片或 Android 字节码时，选择 **default**。r2、offensive 和 dev 的数据分别对应在 default 上单独选装一层的结果。

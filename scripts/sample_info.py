@@ -1,6 +1,7 @@
 """Write a fingerprint and optional file identification for a local sample."""
 
 import argparse
+import codecs
 from fnmatch import fnmatchcase
 import hashlib
 import json
@@ -12,9 +13,19 @@ import struct
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile
+from zipfile import BadZipFile, ZipFile
 
 
 PROBE_SIZE = 1024 * 1024
+ELF_HEADER_BYTES = 64
+ZIP_METADATA_BYTES = 512 * 1024
+ZIP_ENTRY_LIMIT = 12
+ZIP_NAME_LIMIT = 96
+SIGNATURES = (
+    (b"\x7fELF", "ELF"), (b"MZ", "MZ"), (b"PK\x03\x04", "ZIP"),
+    (b"PK\x05\x06", "ZIP"), (b"\x1f\x8b", "gzip"),
+    (b"\x89PNG\r\n\x1a\n", "PNG"), (b"%PDF-", "PDF"),
+)
 ELF_ARCHITECTURES = {
     3: "x86",
     8: "mips",
@@ -51,20 +62,24 @@ def fingerprint(path):
     return inspect_sample(path)
 
 
-def inspect_sample(path, *, identify=False, mime_cache=None, elf_details=False):
+def inspect_sample(path, *, identify=False, mime_cache=None, elf_details=False, preview_bytes=0):
+    if not 0 <= preview_bytes <= PROBE_SIZE:
+        raise ValueError(f"preview size must be between 0 and {PROBE_SIZE} bytes")
     digest = hashlib.sha256()
+    prefix = b""
+    prefix_limit = max(ELF_HEADER_BYTES, preview_bytes) if identify or elf_details or preview_bytes else 0
     with open_sample(path) as stream:
         initial = os.fstat(stream.fileno())
-        prefix = stream.read(PROBE_SIZE)
-        digest.update(prefix)
-        size = len(prefix)
-        while True:
-            block = stream.read(PROBE_SIZE)
-            if not block:
-                break
-            digest.update(block)
-            size += len(block)
+        buffer = memoryview(bytearray(min(PROBE_SIZE, max(ELF_HEADER_BYTES, initial.st_size))))
+        size = 0
+        while count := stream.readinto(buffer):
+            if size < prefix_limit:
+                prefix += bytes(buffer[:min(count, prefix_limit - size)])
+            digest.update(buffer[:count])
+            size += count
         sha256 = digest.hexdigest()
+        if preview_bytes:
+            preview = sample_preview(stream, prefix, size, preview_bytes)
         if identify:
             mime_type = mime_cache.get(sha256) if mime_cache is not None else None
             if mime_type is None:
@@ -80,14 +95,74 @@ def inspect_sample(path, *, identify=False, mime_cache=None, elf_details=False):
         if mime_cache is not None:
             mime_cache[sha256] = mime_type
         report["mime_type"] = mime_type
-    if identify or elf_details:
+    if preview_bytes:
+        report.update(preview)
+    if identify or elf_details or preview_bytes:
         header = elf_header(prefix)
         architecture = ELF_ARCHITECTURES.get(header["machine"]) if header else None
         if architecture is not None:
             report["architecture"] = architecture
         if elf_details and header is not None:
             report["elf"] = header
+        if preview_bytes and header is not None:
+            kind = int.from_bytes(prefix[16:18], header["byte_order"])
+            report["elf_class"] = f"ELF{header['class_bits']}"
+            report["byte_order"] = header["byte_order"] + " endian"
+            report["elf_type"] = {0: "NONE", 1: "REL", 2: "EXEC", 3: "DYN", 4: "CORE"}.get(kind, f"0x{kind:04x}")
     return report
+
+
+def decode_text(raw, *, truncated):
+    """Accept a UTF-8 BOM and ignore only an incomplete final character in a clipped preview."""
+    return codecs.getincrementaldecoder("utf-8-sig")().decode(raw, final=not truncated)
+
+
+class _ZipDirectoryReader:
+    """Limit metadata reads before ZipFile materializes the entire central directory."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.seek = stream.seek
+        self.tell = stream.tell
+        self.remaining = ZIP_METADATA_BYTES
+
+    def read(self, size=-1):
+        if size > self.remaining:
+            raise OverflowError
+        data = self.stream.read(self.remaining + 1 if size < 0 else size)
+        self.remaining -= len(data)
+        if self.remaining < 0:
+            raise OverflowError
+        return data
+
+
+def zip_directory(stream):
+    try:
+        with ZipFile(_ZipDirectoryReader(stream)) as archive:
+            infos = archive.infolist()
+            names = [info.orig_filename for info in infos[:ZIP_ENTRY_LIMIT]]
+            clipped = len(names) < len(infos) or any(len(name) > ZIP_NAME_LIMIT for name in names)
+            names = [name if len(name) <= ZIP_NAME_LIMIT else name[:ZIP_NAME_LIMIT - 1] + "…" for name in names]
+            return {"entry_count": len(infos), "entries": names, "truncated": clipped}
+    except OverflowError:
+        return {"error": "ZIP 目录元数据超出读取上限", "truncated": True}
+    except (BadZipFile, NotImplementedError, OSError, ValueError, struct.error):
+        return {"error": "ZIP 目录无法读取或格式不受支持", "truncated": False}
+
+
+def sample_preview(stream, prefix, size, preview_bytes):
+    signature = next((label for magic, label in SIGNATURES if prefix.startswith(magic)), None)
+    preview = {"header_hex": prefix[:32].hex(" "), "signature": signature}
+    if signature == "ZIP":
+        preview["zip_directory"] = zip_directory(stream)
+    truncated = size > preview_bytes
+    try:
+        text = decode_text(prefix[:preview_bytes], truncated=truncated)
+    except UnicodeDecodeError:
+        return preview
+    if text and all(char.isprintable() or char in "\r\n\t" for char in text):
+        preview.update(text_preview=text, text_truncated=truncated)
+    return preview
 
 
 def identify_mime(stream):
@@ -160,7 +235,7 @@ def ensure_distinct_output(output, sample):
         pass
 
 
-def write_report(output, lines):
+def write_report(output, lines, *, overwrite=True):
     if output is None:
         encoding = getattr(sys.stdout, "encoding", None)
         for line in lines:
@@ -176,7 +251,12 @@ def write_report(output, lines):
         with stream:
             for line in lines:
                 stream.write(line + "\n")
-        os.replace(temporary, output)
+        if overwrite:
+            os.replace(temporary, output)
+        elif os.name == "nt":
+            os.rename(temporary, output)  # Windows rename fails if the destination already exists.
+        else:
+            os.link(temporary, output)
     finally:
         temporary.unlink(missing_ok=True)
 
