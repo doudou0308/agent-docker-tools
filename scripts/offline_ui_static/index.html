@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>离线初读 · CTF 工作台</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#bcf1d4"/>
+          <path d="M13 8H8v16h5m6-16h5v16h-5m-7-8h8m-4-4v8" fill="none" stroke="#143f38" stroke-width="2"/>
+        </svg>
+        <h1>CTF 离线初读</h1>
+      </div>
+      <div class="topbar-actions">
+        <span id="status" data-state="busy" role="status">连接界面中</span>
+        <button type="button" id="quit" disabled>退出</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="inputs">
+      <section class="panel" aria-labelledby="input-title">
+        <div class="heading">
+          <h2 id="input-title"><label for="prompt">题面</label></h2>
+          <span id="prompt-info" class="meter"></span>
+        </div>
+        <textarea id="prompt" form="analysis-form" rows="5" required spellcheck="false"
+                  placeholder="粘贴题目描述，写明希望核对的问题。也可以只提交题面。"></textarea>
+        <div class="heading">
+          <label for="evidence">补充线索 <small>选填</small></label>
+          <span id="evidence-info" class="meter"></span>
+        </div>
+        <textarea id="evidence" form="analysis-form" rows="2" spellcheck="false"
+                  placeholder="已有观察、工具摘要或需要验证的猜测"></textarea>
+      </section>
+      <section class="panel" aria-labelledby="workspace-title">
+        <div class="heading">
+          <h2 id="workspace-title"><label for="workspace">附件工作区</label></h2>
+          <span id="selected-count" class="count">已选 0 / 8</span>
+        </div>
+        <form id="workspace-form">
+          <input id="workspace" autocomplete="off" spellcheck="false" placeholder="粘贴本地目录路径，例如 D:\Samples" required>
+          <button type="submit" id="load" disabled>载入目录</button>
+        </form>
+        <p id="workspace-info" aria-live="polite">只列出目录顶层的普通文件。</p>
+        <div id="files" aria-label="可选附件"></div>
+        <label class="option"><input id="kali" type="checkbox" autocomplete="off" aria-describedby="kali-info">Kali 复核</label>
+        <p id="kali-info">启用后通过 SSH 别名 <code>kali-docker</code> 将所选附件送入本机 Kali 虚拟机的禁网容器，核对 SHA-256 和 MIME 类型。单文件上限 16 MiB。</p>
+      </section>
+      <form id="analysis-form">
+        <p id="error" role="alert" hidden></p>
+        <button type="submit" id="run" disabled>开始分析 <span aria-hidden="true">→</span></button>
+      </form>
+    </div>
+    <section class="panel result" aria-labelledby="result-title">
+      <div class="heading result-heading">
+        <h2 id="result-title">初读报告</h2>
+        <div class="actions">
+          <button type="button" id="copy" disabled>复制</button>
+          <button type="button" id="save" disabled>下载 Markdown</button>
+        </div>
+      </div>
+      <p id="elapsed" role="status" hidden></p>
+      <div id="placeholder">
+        <svg width="100" height="92" viewBox="0 0 100 92" fill="none" aria-hidden="true">
+          <circle cx="50" cy="46" r="42" fill="#e4f3eb"/>
+          <g stroke="#377964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path fill="#fff" d="M28 15h30l12 12v48H28z"/>
+            <path d="M58 15v12h12M37 35h23M37 43h17M37 51h10M37 59h7"/>
+            <circle cx="64" cy="59" r="13" fill="#bcf1d4"/>
+            <path d="m74 69 10 10" stroke-width="5"/>
+            <path d="m58 59 4 4 8-8"/>
+          </g>
+        </svg>
+        <h3>从一段题面开始</h3>
+        <p>生成报告后，可核对题意、已知证据、待验证的推断和优先检查项。</p>
+      </div>
+      <article id="report" hidden></article>
+      <footer><span>本机模型</span><code id="model">连接中</code></footer>
+    </section>
+  </main>
+</body>
+</html>

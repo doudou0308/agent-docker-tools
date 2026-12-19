@@ -1,0 +1,51 @@
+# Windows 离线客户端
+
+使用本机 Qwen4 服务整理题面和只读附件。界面和命令行共用同一套证据采集和报告逻辑。首次使用先按 [Windows 模型部署说明](../windows-qwen4/README.md)准备模型。已拿到便携包时直接看[复制与启动](windows-offline-bundle.md)。
+
+## 从源码启动
+
+在仓库根目录使用 Python 3.8 或更高版本。客户端只依赖标准库。首次运行先用模型目录的 `model.cmd check` 核对模型，题面和线索保存为 UTF-8。以下命令会在新目录保存一份报告。
+
+```powershell
+New-Item -ItemType Directory -Force .\ctf-solutions | Out-Null
+python scripts/analyze_offline.py --problem .\problem.txt --sample .\samples\transfer.log --evidence .\notes.txt --output .\ctf-solutions\analysis.md
+python scripts/offline_ui.py --workspace .\samples
+```
+
+可以省略线索、样本和输出路径。使用 `--sample` 多次追加附件。仅当已准备好本机虚拟机时，才使用 `--kali`。该选项对每个附件单独启动一次禁网容器，通过标准输入核对文件指纹和 MIME。核对失败的附件保留 Windows 侧证据并标记缺失。详见[本机 Kali 复核说明](windows-offline-bundle.md#可选的-kali-复核)。
+
+## 组装与复制
+
+联网准备时将官方 `python-3.14.11-embed-amd64.zip` 放到 `dist/windows-client-deps/`。打包器先校验固定摘要，目标目录必须尚不存在。无需在目标机安装 Python 或复制源码工作区。
+
+```powershell
+python scripts/package_windows_offline.py .\dist\windows-offline-client
+.\dist\windows-offline-client\verify.cmd
+Set-Location .\dist\windows-offline-client
+.\analyze.cmd --problem .\examples\problem.txt --sample .\examples\transfer.log --output .\first.md
+.\open-ui.cmd
+```
+
+复制整个目录，再在目标位置运行 `verify.cmd`。程序目录中不应加入其他脚本。题面、样本和报告请放在程序目录之外或便携目录下单独的工作区中。保留随包样例原文以便重新校验。
+
+## 报告约定
+
+- `P1` 表示题面，`E1` 表示补充线索，`A1` 至 `A8` 按选择顺序对应附件。证据部分由客户端直接写入，待验证推断和检查建议由模型给出。模型引用未提供的材料编号时，报告会提示人工复核。
+- 本机服务使用 `http://127.0.0.1:8080/v1/chat/completions`，模型为 `qwen4-35b-a3b-ud-iq4_xs`。每次请求最多生成 640 tokens，默认套接字超时 120 秒，单次响应上限 1 MiB。只有服务明确返回 `structured_output_failed` 的 HTTP 502 时才重试一次，客户端同样校验第二次的 JSON 字段和类型。
+- 输入太长会标出截断。附件缺失或可选复核失败时可生成部分报告，退出码为 3。模型不可用、报告已存在或返回数据不完整时退出码为 1。请保留原始附件，人工核对摘要、引用与推断。
+
+## 复测
+
+回到仓库根目录。单元测试使用合成材料。基准命令需要已运行的模型服务，发送一组固定的短文本，只连接本机模型。建议关闭其他高负载程序并保留输出中的缓存命中计数。
+
+```powershell
+python -m unittest discover -s tests
+python -m unittest discover -s windows-qwen4
+python scripts/benchmark_offline.py --runs 5
+```
+
+基准先预热一次，然后报告可见首字和总耗时中位数。服务返回生成速度时一并记录。Windows 内存和 GPU 0 显存为整机采样峰值，包含其他进程，采样间隔至少半秒。缺少 `nvidia-smi` 时省略显存。服务冷启动和正常报告生成另行计时。
+
+断网验收时先完成复制和校验，再由使用者关闭外网连接并从停止状态启动模型。保持回环可用，启用 Kali 时还需保留本机虚拟网络。分别运行纯题面、带文本、带二进制、缺失附件的样例。重试前换用新的输出路径。
+
+[Windows 与 Kali 整合实测记录](evidence/windows-client-integration-2026-12-19.md)
