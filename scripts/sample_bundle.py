@@ -11,7 +11,10 @@ import tempfile
 import unicodedata
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
-from sample_info import open_sample
+if __package__:
+    from .sample_info import open_sample
+else:
+    from sample_info import open_sample
 
 
 BLOCK = 1024 * 1024
@@ -50,11 +53,16 @@ def add_directory(archive, directory, prefix, seen):
             add_directory(archive, path, name + "/", seen)
         elif stat.S_ISREG(info.st_mode):
             with open_sample(path) as source, archive.open(name, "w", force_zip64=True) as target:
-                if not os.path.samestat(info, os.fstat(source.fileno())):
+                initial = os.fstat(source.fileno())
+                if not os.path.samestat(info, initial):
                     raise ValueError(f"sample replaced: {name!r}")
+                # Windows can report creation time via lstat and change time via
+                # fstat. Compare ctime only between readings of the same handle.
+                if (info.st_size, info.st_mtime_ns) != (initial.st_size, initial.st_mtime_ns):
+                    raise ValueError(f"sample changed: {name!r}")
                 shutil.copyfileobj(source, target, BLOCK)
                 final = os.fstat(source.fileno())
-                if (info.st_size, info.st_mtime_ns, info.st_ctime_ns) != (
+                if (initial.st_size, initial.st_mtime_ns, initial.st_ctime_ns) != (
                     final.st_size, final.st_mtime_ns, final.st_ctime_ns
                 ):
                     raise ValueError(f"sample changed: {name!r}")
