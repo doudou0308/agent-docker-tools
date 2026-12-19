@@ -13,7 +13,7 @@ import shutil
 import signal
 import stat
 import sys
-from typing import Literal
+from typing import List, Literal, Optional, Tuple
 
 try:
     from typing_extensions import TypedDict
@@ -35,7 +35,7 @@ JSON_SHAPE = (
 @dataclass(frozen=True)
 class Tool:
     purpose: str
-    argv: tuple[str, ...]
+    argv: Tuple[str, ...]
     needs_sample: bool = True
 
 
@@ -48,7 +48,7 @@ class CommandResult(TypedDict):
 
 class ToolResult(CommandResult):
     tool_id: str
-    sample: str | None
+    sample: Optional[str]
 
 
 class ToolEntry(TypedDict):
@@ -81,7 +81,7 @@ TOOLS = {
 }
 
 
-def adt_list_tools() -> list[ToolEntry]:
+def adt_list_tools() -> List[ToolEntry]:
     """List native tool IDs, purposes, required inputs and availability in this container."""
     return [
         {"id": name, "purpose": tool.purpose, "binary": tool.argv[0],
@@ -144,7 +144,7 @@ async def run_native(argv, stdin) -> CommandResult:
             "truncated": truncated, "timed_out": timed_out}
 
 
-async def adt_run_tool(tool_id: str, sample: str | None = None) -> ToolResult:
+async def adt_run_tool(tool_id: str, sample: Optional[str] = None) -> ToolResult:
     """Run one indexed tool and return its combined stdout/stderr and completion status.
 
     Use a sample path relative to samples/. For ghidra_port omit sample.

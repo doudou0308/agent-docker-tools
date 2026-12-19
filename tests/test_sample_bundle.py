@@ -1,10 +1,15 @@
 import hashlib
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
+
+from scripts.sample_bundle import pack
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/sample_bundle.py"
@@ -38,6 +43,31 @@ class SampleBundleTests(unittest.TestCase):
         self.assertTrue((self.restored / "empty").is_dir())
         self.assertNotEqual(self.cli("restore", self.bundle, self.restored, "--sha256", digest,
                                      check=False).returncode, 0)
+
+    def test_pack_after_editing_an_existing_file(self):
+        sample = self.samples / "edited.txt"
+        sample.write_bytes(b"draft")
+        # Give creation and the last change distinct timestamps on Windows.
+        time.sleep(0.05)
+        sample.write_bytes(b"final")
+        result = self.cli("pack", self.samples, self.bundle, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with ZipFile(self.bundle) as archive:
+            self.assertEqual(archive.read("edited.txt"), b"final")
+
+    def test_edit_during_copy_does_not_publish_bundle(self):
+        sample = self.samples / "edited.txt"
+        sample.write_bytes(b"draft")
+        copy = shutil.copyfileobj
+
+        def edit_during_copy(source, target, size):
+            copy(source, target, size)
+            sample.write_bytes(b"longer revision")
+
+        with patch("scripts.sample_bundle.shutil.copyfileobj", side_effect=edit_during_copy):
+            with self.assertRaisesRegex(ValueError, "sample changed"):
+                pack(self.samples, self.bundle)
+        self.assertFalse(self.bundle.exists())
 
     def test_digest_failure_does_not_publish_files(self):
         digest = self.cli("pack", self.samples, self.bundle).stdout.decode().strip()

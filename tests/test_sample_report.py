@@ -171,10 +171,13 @@ class SampleReportTests(unittest.TestCase):
             "sha256": "digest",
             "mime_type": "text/plain",
         })
-        for encoding, filename in (("utf-8", "样.txt"), ("ascii", "&#26679;.txt")):
-            with self.subTest(encoding=encoding):
+        for encoding, errors, filename in (("utf-8", "strict", "样.txt"),
+                                           ("ascii", "strict", "&#26679;.txt"),
+                                           ("ascii", "replace", "&#26679;.txt"),
+                                           ("ascii", "ignore", "&#26679;.txt")):
+            with self.subTest(encoding=encoding, errors=errors):
                 result = io.BytesIO()
-                with io.TextIOWrapper(result, encoding=encoding) as stdout, redirect_stdout(stdout):
+                with io.TextIOWrapper(result, encoding=encoding, errors=errors) as stdout, redirect_stdout(stdout):
                     write_report(None, [report])
                     stdout.flush()
                     output = result.getvalue().decode(encoding)

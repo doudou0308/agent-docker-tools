@@ -12,8 +12,6 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 RUNTIME = ROOT / "runtime"
-PORT = int(os.environ.get("QWEN4_PORT", "8080"))
-STATE = ROOT / "state" / str(PORT)
 SOURCES = json.loads((ROOT / "sources.json").read_text(encoding="utf-8"))
 MODEL = "qwen4-35b-a3b-ud-iq4_xs"
 TRUNK = "trunk40-UD-IQ4_XS.gguf"
@@ -117,13 +115,25 @@ def verify():
     print("Verified", len(lines), "files")
 
 
+def get_port():
+    try:
+        port = int(os.environ.get("QWEN4_PORT", "8080"))
+    except ValueError:
+        port = 0
+    if not 1 <= port <= 65535:
+        raise ValueError("QWEN4_PORT must be an integer from 1 to 65535")
+    return port
+
+
 def start():
+    port = get_port()
+    state = ROOT / "state" / str(port)
     r = RUNTIME
     ctl = r / "control"
     engine = r / "engine"
     if not (r / "SHA256SUMS").is_file():
         raise ValueError("Missing runtime. Run model.cmd prepare first.")
-    STATE.mkdir(parents=True, exist_ok=True)
+    state.mkdir(parents=True, exist_ok=True)
     args = ["--pack", r / "pack", "--native", r / TRUNK, "--native-dense-gguf", r / TRUNK,
             "--ple-gguf", r / PLE, "--expert-profile", r / PROFILE, "--expert-cache", "auto",
             "--spec", "2", "--mmap-experts", "--conversation-cache-mib", "0", "--adapt-every", "8",
@@ -133,39 +143,49 @@ def start():
     env = {"STRATA_KV_GROW": "0", "STRATA_FILE_RELEASE": "1", "STRATA_UNBUFFERED_LOAD": "0"}
     cfg = dict(exe=engine / "strata.exe", args=args, cwd=ctl, terminal_root=ctl, lib_dirs=[engine],
                tokenizer=r / "pack/tokenizer", model_name=MODEL, arch="qwen4exp_q4_lite",
-               log=STATE / "engine.log", host="127.0.0.1", port=PORT, open_browser=False,
+               log=state / "engine.log", host="127.0.0.1", port=port, open_browser=False,
                drafting="off", effort="low", thinking="on", qwen4_mtp=r / "mtp",
                qwen4_mtp_mode="on", qwen4_mtp_spec=2, gpu=0, gpus_asked=True, env=env,
                vision=dict(exe=engine / "strata-vision.exe", mmproj=r / VISION, model=r / TRUNK,
                            gpu=False, max_tokens=512), lazy_load=True, idle_unload_s=300,
                fit_max_tokens=True, codex_compaction_cache=True, backend="cuda", engine_silence_s=600)
-    config = STATE / "server.json"
+    config = state / "server.json"
     config.write_text(json.dumps(cfg, default=str, indent=2), encoding="utf-8")
     subprocess.run([ctl / "python/python.exe", "-B", "-m", "serve.server", "--engine", "strata",
-                    "--config", config, "--host", "127.0.0.1", "--port", str(PORT), "--lazy",
+                    "--config", config, "--host", "127.0.0.1", "--port", str(port), "--lazy",
                     "--idle-unload", "300"], cwd=ctl, env={**os.environ, **env}, check=True)
 
 
 def request(path, body=None):
-    conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=300)
+    conn = http.client.HTTPConnection("127.0.0.1", get_port(), timeout=300)
     try:
         conn.request("POST" if body else "GET", "/v1/" + path, json.dumps(body) if body else None,
                      {"Content-Type": "application/json"})
         response = conn.getresponse()
         if response.status != 200:
             raise ValueError(f"{path}: HTTP {response.status}")
-        return json.loads(response.read(1 << 20))
+        limit = 1 << 20
+        payload = response.read(limit + 1)
+        if len(payload) > limit:
+            raise ValueError(f"{path}: response exceeds 1 MiB")
+        return json.loads(payload)
     finally:
         conn.close()
 
 
 def check():
-    if MODEL not in [entry["id"] for entry in request("models")["data"]]:
+    models = request("models")
+    if not isinstance(models, dict) or not isinstance(models.get("data"), list):
+        raise ValueError("Invalid model list from /v1/models")
+    if not any(isinstance(entry, dict) and entry.get("id") == MODEL for entry in models["data"]):
         raise ValueError("Expected model not found: " + MODEL)
     result = request("chat/completions", {"model": MODEL, "temperature": 0, "max_tokens": 256,
                      "messages": [{"role": "user", "content": "Reply with only the word READY."}]})
-    answer = result["choices"][0]["message"]["content"]
-    if not answer or "READY" not in answer.upper():
+    try:
+        answer = result["choices"][0]["message"]["content"]
+    except (TypeError, KeyError, IndexError):
+        raise ValueError("Invalid response from /v1/chat/completions") from None
+    if not isinstance(answer, str) or answer.strip().upper() != "READY":
         raise ValueError("Unexpected response to inference check")
     print(MODEL, "READY")
 
