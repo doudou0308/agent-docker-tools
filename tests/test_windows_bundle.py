@@ -11,7 +11,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from scripts import package_windows_offline as package
-from scripts.verify_windows_bundle import MANIFEST, PYTHON_FILES, verify
+from scripts.verify_windows_bundle import MANIFEST, MAX_MANIFEST_BYTES, PYTHON_FILES, verify
 
 
 class WindowsBundleTests(unittest.TestCase):
@@ -112,6 +112,17 @@ class WindowsBundleTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             package.build(self.root, self.output)
         self.assertTrue(marker.exists())
+
+    def test_manifest_size_limit_accepts_crlf(self):
+        package.build(self.root, self.output)
+        manifest = self.output / MANIFEST
+        crlf = manifest.read_bytes().replace(b"\n", b"\r\n")
+        self.assertEqual(len(crlf), MAX_MANIFEST_BYTES)
+        manifest.write_bytes(crlf)
+        verify(self.output)
+        manifest.write_bytes(crlf + b"x")
+        with self.assertRaisesRegex(ValueError, "inventory size limit"):
+            verify(self.output)
 
     def test_missing_files_and_invalid_manifest_are_rejected(self):
         package.build(self.root, self.output)
