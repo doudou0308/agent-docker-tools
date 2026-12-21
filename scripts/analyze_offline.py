@@ -266,6 +266,8 @@ def report_markdown(records, analysis, diagnostic=None):
         excerpt = record.get("text", record.get("text_preview"))
         if excerpt is not None:
             truncated = record.get("truncated", record.get("text_truncated"))
+            if truncated:
+                missing.append(f"{label} {name} 的文本仅展示节选，核对后续内容时请查阅原文件。")
             lines.extend(["", "文本节选（内容已截断）" if truncated else "文本内容", ""])
             lines.extend("    " + line for line in printable_text(excerpt).splitlines())
     lines.extend(["", "## 待验证的推断与缺失信息", ""])

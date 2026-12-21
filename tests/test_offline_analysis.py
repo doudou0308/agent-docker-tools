@@ -118,6 +118,18 @@ class OfflineEvidenceTests(unittest.TestCase):
             self.assertEqual(preview["text_preview"], "a" * 256)
             self.assertTrue(preview["text_truncated"])
 
+    def test_truncated_text_is_listed_as_missing_information(self):
+        records = {
+            "P1": {"name": "题面.txt", "text": "开头", "truncated": True},
+            "A1": {"name": "附件.txt", "text_preview": "节选", "text_truncated": True},
+            "E1": {"name": "线索.txt", "text": "全文", "truncated": False},
+        }
+        report = report_markdown(records, {"summary": "初读", "inferences": [], "checks": []})
+        missing = report.partition("## 待验证的推断与缺失信息")[2]
+        self.assertIn("P1 题面.txt 的文本仅展示节选", missing)
+        self.assertIn("A1 附件.txt 的文本仅展示节选", missing)
+        self.assertNotIn("E1 线索.txt 的文本仅展示节选", missing)
+
     def test_report_includes_model_diagnostics_and_length_error(self):
         records = {"P1": {"name": "problem.txt", "text": "读取 ELF 头。", "truncated": False}}
         report = report_markdown(records, {"summary": "初读", "inferences": [], "checks": []}, {
