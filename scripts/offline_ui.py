@@ -48,7 +48,10 @@ def list_files(workspace):
     files = []
     with os.scandir(workspace) as entries:
         for entry in entries:
-            info = entry.stat(follow_symlinks=False)
+            try:
+                info = entry.stat(follow_symlinks=False)
+            except FileNotFoundError:
+                continue
             if ordinary_file(info):
                 files.append({"name": entry.name, "size": info.st_size})
     return sorted(files, key=lambda item: (item["name"].casefold(), item["name"]))

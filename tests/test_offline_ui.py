@@ -4,7 +4,7 @@ import json
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, Mock, patch
 
 from scripts import analyze_offline as client
 from scripts.offline_ui import AppServer, selected_paths, workspace_path
@@ -64,6 +64,20 @@ class OfflineUiTests(unittest.TestCase):
                       [sample.name, sample.name], ["x"] * (client.MAX_SAMPLES + 1)):
             with self.subTest(names=names), self.assertRaises(ValueError):
                 selected_paths(self.root, names)
+
+    def test_workspace_listing_survives_a_removed_entry(self):
+        sample = self.root / "present.txt"
+        sample.write_bytes(b"demo")
+        present = Mock(name="present")
+        present.name = sample.name
+        present.stat.return_value = sample.stat()
+        removed = Mock(name="removed")
+        removed.stat.side_effect = FileNotFoundError
+        listing = MagicMock()
+        listing.__enter__.return_value = iter([removed, present])
+        with patch("scripts.offline_ui.os.scandir", return_value=listing):
+            result = self.request("/api/workspace", {"workspace": str(self.root)})
+        self.assertEqual(result["files"], [{"name": sample.name, "size": 4}])
 
     def test_prompt_and_optional_clues(self):
         with patch.object(client, "run_analysis", return_value="初读报告") as run:
