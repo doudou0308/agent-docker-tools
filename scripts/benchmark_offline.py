@@ -5,18 +5,20 @@ import ctypes
 from http.client import HTTPConnection, HTTPException
 import json
 import os
+from pathlib import Path
 import platform
 import shutil
 from statistics import median
 import subprocess
+import sys
 from threading import Event, Thread
 from time import monotonic
 from urllib.parse import urlsplit
 
 if __package__:
-    from .analyze_offline import MODEL_BASE_URL, MODEL_ID, MAX_RESPONSE_BYTES
+    from .analyze_offline import MODEL_BASE_URL, MODEL_ID, MAX_RESPONSE_BYTES, write_report
 else:
-    from analyze_offline import MODEL_BASE_URL, MODEL_ID, MAX_RESPONSE_BYTES
+    from analyze_offline import MODEL_BASE_URL, MODEL_ID, MAX_RESPONSE_BYTES, write_report
 
 
 PROMPT = ("请用一句中文指出校验前缀不一致的记录，保留时间、文件名和两个值。"
@@ -114,10 +116,16 @@ def sample_memory(stop, peaks):
         stop.wait(0.5)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, choices=range(1, 11), default=3, help="timed runs after one warmup")
-    args = parser.parse_args()
+    parser.add_argument("--output", type=Path, help="write benchmark JSON to a new file")
+    args = parser.parse_args(argv)
+    if args.output is not None:
+        if os.path.lexists(args.output):
+            parser.exit(1, f"Benchmark output already exists: {args.output}\n")
+        if not args.output.parent.is_dir():
+            parser.exit(1, f"Benchmark output directory does not exist: {args.output.parent}\n")
     peaks = {}
     stop = Event()
     monitor = Thread(target=sample_memory, args=(stop, peaks))
@@ -130,13 +138,19 @@ def main():
     finally:
         stop.set()
         monitor.join()
-    print(json.dumps({
+    result = json.dumps({
         "model": MODEL_ID, "python": platform.python_version(), "prompt": PROMPT,
         "warmup": warmup, "runs": runs, "sampled_peaks": peaks,
         "median_first_text_s": median(row["first_text_s"] for row in runs),
         "median_total_s": median(row["total_s"] for row in runs),
-    }, indent=2))
+    }, indent=2, ensure_ascii=False)
+    try:
+        write_report(args.output, (result,), overwrite=False)
+    except OSError as error:
+        parser.exit(1, f"Benchmark output failed: {error}\n")
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     main()
