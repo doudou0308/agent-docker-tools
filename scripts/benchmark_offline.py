@@ -48,6 +48,13 @@ def process_stream(response, started):
                 "text": "".join(text),
             }
         packet = json.loads(data)
+        if not isinstance(packet, dict):
+            raise ValueError("流式响应数据格式有误")
+        if "error" in packet:
+            error = packet["error"]
+            message = error.get("message") if isinstance(error, dict) else error
+            detail = " ".join(message.split())[:240] if isinstance(message, str) else ""
+            raise ValueError(f"本地模型流式请求失败：{detail}" if detail else "本地模型流式请求失败")
         timing.update(packet.get("timings") or {})
         for choice in packet.get("choices", []):
             finish = choice.get("finish_reason") or finish

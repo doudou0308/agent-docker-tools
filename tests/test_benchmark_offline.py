@@ -21,6 +21,11 @@ class StreamTimingTests(unittest.TestCase):
         self.assertEqual(result["text"], "ok")
         self.assertEqual(result["server_tokens_s"], 32)
 
+    def test_reports_streamed_model_errors(self):
+        stream = BytesIO(b'data: {"error":{"message":"model stopped"}}\n')
+        with self.assertRaisesRegex(ValueError, "model stopped"):
+            process_stream(stream, 0)
+
     def test_rejects_incomplete_responses(self):
         for data in (b'', b'data: [DONE]\n', b'data: {"choices":[{"delta":{"content":"incomplete"}}]}\n'):
             with self.assertRaises(ValueError):
