@@ -83,6 +83,20 @@ class WindowsBundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected program file"):
             verify(self.output)
 
+    def test_bundle_extracts_the_verified_copy(self):
+        verify_digest = package.sha256_file
+
+        def replace_download_after_hash(path):
+            checksum = verify_digest(path)
+            if path.name == package.PYTHON_ARCHIVE:
+                self.archive.write_bytes(b"replacement")
+            return checksum
+
+        with patch.object(package, "sha256_file", side_effect=replace_download_after_hash):
+            count = package.build(self.root, self.output)
+        self.assertEqual(self.archive.read_bytes(), b"replacement")
+        self.assertEqual(verify(self.output), count)
+
     def test_bad_source_and_missing_input_leave_no_partial_bundle(self):
         original = self.archive.read_bytes()
         self.archive.write_bytes(b"bad")

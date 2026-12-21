@@ -23,11 +23,13 @@ PYTHON_URL = "https://www.python.org/ftp/python/3.14.11/" + PYTHON_ARCHIVE
 def build(source, output):
     if os.path.lexists(output):
         raise FileExistsError(f"Output directory already exists: {output}")
-    python_archive = source / PYTHON_ARCHIVE
-    if sha256_file(python_archive) != PYTHON_SHA256:
-        raise ValueError(f"Source SHA-256 mismatch: {PYTHON_ARCHIVE}")
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".adt-windows-", dir=output.parent) as temporary:
+        # Work from one verified copy even if the downloaded source is replaced.
+        python_archive = Path(temporary) / PYTHON_ARCHIVE
+        copyfile(source / PYTHON_ARCHIVE, python_archive)
+        if sha256_file(python_archive) != PYTHON_SHA256:
+            raise ValueError(f"Source SHA-256 mismatch: {PYTHON_ARCHIVE}")
         stage = Path(temporary) / "bundle"
         stage.mkdir()
         with ZipFile(python_archive) as archive:
