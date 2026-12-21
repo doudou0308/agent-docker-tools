@@ -123,6 +123,15 @@ def request_json(body, *, timeout=120):
         connection.close()
 
 
+def unique_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"duplicate field: {key}")
+        fields[key] = value
+    return fields
+
+
 def analyze(records, diagnostic=None):
     content = json.dumps(records, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     started = monotonic()
@@ -183,7 +192,7 @@ def analyze(records, diagnostic=None):
             fenced = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", raw, re.S | re.I)
             if fenced:
                 raw = fenced.group(1)
-        result = json.loads(raw)
+        result = json.loads(raw, object_pairs_hook=unique_fields)
         if not isinstance(result, dict) or set(result) != set(ANALYSIS_SCHEMA["required"]):
             raise ValueError("unexpected fields")
         if not isinstance(result["summary"], str) or not result["summary"].strip():

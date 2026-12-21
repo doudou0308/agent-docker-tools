@@ -50,6 +50,14 @@ class OfflineEvidenceTests(unittest.TestCase):
                 response.read.assert_called_once_with(MAX_RESPONSE_BYTES + 1)
                 http.return_value.close.assert_called_once()
 
+    def test_duplicate_model_fields_are_rejected(self):
+        reply = {"choices": [{"finish_reason": "stop", "message": {
+            "content": '{"summary":"第一项","summary":"第二项","inferences":[],"checks":[]}',
+        }}]}
+        with mock.patch("scripts.analyze_offline.request_json", return_value=reply):
+            with self.assertRaisesRegex(RuntimeError, "结构化分析"):
+                analyze({})
+
     def test_unknown_references_are_marked(self):
         records = {"P1": {"name": "题面", "text": "内容"}}
         report = report_markdown(records, {"summary": "P1", "inferences": ["E1、A3"], "checks": []})
