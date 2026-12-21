@@ -279,6 +279,13 @@ def report_markdown(records, analysis, diagnostic=None):
     return "\n".join(lines)
 
 
+def has_partial_evidence(records):
+    return any(
+        "error" in record or "kali_error" in record or record.get("zip_directory", {}).get("error")
+        for record in records.values()
+    )
+
+
 def run_analysis(records):
     diagnostic = {}
     analysis = analyze(records, diagnostic)
@@ -312,7 +319,7 @@ def main(argv=None):
                 raise FileNotFoundError(f"报告目录不存在：{args.output.parent}")
         print("正在读取题面和附件…", file=sys.stderr)
         records = collect_evidence(args.problem, args.sample, args.evidence, kali=args.kali)
-        partial = any("error" in record or "kali_error" in record for record in records.values())
+        partial = has_partial_evidence(records)
         print("正在调用本地模型并生成报告…", file=sys.stderr)
         report = run_analysis(records)
         write_report(args.output, (report,), overwrite=False)

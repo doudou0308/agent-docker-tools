@@ -89,6 +89,18 @@ class OfflineUiTests(unittest.TestCase):
         for value in ("一条线索", "样本.txt", "missing.txt", hashlib.sha256(b"demo").hexdigest()):
             self.assertIn(value, result["report"])
 
+    def test_unreadable_zip_directory_preserves_fingerprint(self):
+        sample = self.root / "broken.zip"
+        content = b"PK\x03\x04"
+        sample.write_bytes(content)
+        with patch.object(client, "analyze", return_value={"summary": "初读", "inferences": [], "checks": []}):
+            result = self.request("/api/analyze", {
+                "prompt": "核对附件目录", "workspace": str(self.root), "samples": [sample.name],
+            })
+        self.assertTrue(result["partial"])
+        self.assertIn("ZIP 目录不可用", result["report"])
+        self.assertIn(hashlib.sha256(content).hexdigest(), result["report"])
+
     def test_kali_requires_explicit_opt_in_and_preserves_local_result_on_failure(self):
         sample = self.root / "notes.txt"
         sample.write_bytes(b"demo")

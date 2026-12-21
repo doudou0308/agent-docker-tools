@@ -184,7 +184,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 records["E1"] = client.text_record("补充线索", evidence.encode("utf-8"))
             records.update(client.collect_samples(paths, kali=True) if kali else client.collect_samples(paths))
             report = client.run_analysis(records)
-            partial = any("error" in r or "kali_error" in r for r in records.values())
+            partial = client.has_partial_evidence(records)
             self.send_json(200, {"report": report, "seconds": round(monotonic() - start, 1),
                                  "partial": partial})
         finally:
