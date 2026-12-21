@@ -123,6 +123,15 @@ def request_json(body, *, timeout=120):
         connection.close()
 
 
+def unique_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"duplicate field: {key}")
+        fields[key] = value
+    return fields
+
+
 def analyze(records, diagnostic=None):
     content = json.dumps(records, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     started = monotonic()
@@ -183,7 +192,7 @@ def analyze(records, diagnostic=None):
             fenced = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", raw, re.S | re.I)
             if fenced:
                 raw = fenced.group(1)
-        result = json.loads(raw)
+        result = json.loads(raw, object_pairs_hook=unique_fields)
         if not isinstance(result, dict) or set(result) != set(ANALYSIS_SCHEMA["required"]):
             raise ValueError("unexpected fields")
         if not isinstance(result["summary"], str) or not result["summary"].strip():
@@ -205,7 +214,8 @@ def analyze(records, diagnostic=None):
 
 def markdown_text(value):
     text = printable_text(" ".join(value.split())).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    return re.sub(r"([\\`*_\[\]()!#])", r"\\\1", text)
+    text = re.sub(r"([\\`*_\[\]()!#])", r"\\\1", text)
+    return re.sub(r"^([0-9]{1,9})?([-+=.~])(?= |[-=~]*$)", r"\1\\\2", text)
 
 
 def printable_text(text):
@@ -256,6 +266,8 @@ def report_markdown(records, analysis, diagnostic=None):
         excerpt = record.get("text", record.get("text_preview"))
         if excerpt is not None:
             truncated = record.get("truncated", record.get("text_truncated"))
+            if truncated:
+                missing.append(f"{label} {name} 的文本仅展示节选，核对后续内容时请查阅原文件。")
             lines.extend(["", "文本节选（内容已截断）" if truncated else "文本内容", ""])
             lines.extend("    " + line for line in printable_text(excerpt).splitlines())
     lines.extend(["", "## 待验证的推断与缺失信息", ""])
@@ -265,6 +277,13 @@ def report_markdown(records, analysis, diagnostic=None):
     checks = [markdown_text(item) for item in analysis["checks"] if item.strip()]
     lines.extend(f"{number}. {item}" for number, item in enumerate(checks or ["复核上方题面与证据字段。"], 1))
     return "\n".join(lines)
+
+
+def has_partial_evidence(records):
+    return any(
+        "error" in record or "kali_error" in record or record.get("zip_directory", {}).get("error")
+        for record in records.values()
+    )
 
 
 def run_analysis(records):
@@ -300,7 +319,7 @@ def main(argv=None):
                 raise FileNotFoundError(f"报告目录不存在：{args.output.parent}")
         print("正在读取题面和附件…", file=sys.stderr)
         records = collect_evidence(args.problem, args.sample, args.evidence, kali=args.kali)
-        partial = any("error" in record or "kali_error" in record for record in records.values())
+        partial = has_partial_evidence(records)
         print("正在调用本地模型并生成报告…", file=sys.stderr)
         report = run_analysis(records)
         write_report(args.output, (report,), overwrite=False)

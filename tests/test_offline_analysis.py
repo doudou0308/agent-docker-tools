@@ -50,6 +50,21 @@ class OfflineEvidenceTests(unittest.TestCase):
                 response.read.assert_called_once_with(MAX_RESPONSE_BYTES + 1)
                 http.return_value.close.assert_called_once()
 
+    def test_duplicate_model_fields_are_rejected(self):
+        reply = {"choices": [{"finish_reason": "stop", "message": {
+            "content": '{"summary":"第一项","summary":"第二项","inferences":[],"checks":[]}',
+        }}]}
+        with mock.patch("scripts.analyze_offline.request_json", return_value=reply):
+            with self.assertRaisesRegex(RuntimeError, "结构化分析"):
+                analyze({})
+
+    def test_model_summary_cannot_become_a_markdown_block(self):
+        for raw, escaped in (("---", r"\---"), ("- item", r"\- item"), ("- - -", r"\- - -"),
+                             ("1. item", r"1\. item"), ("===", r"\===")):
+            with self.subTest(raw=raw):
+                report = report_markdown({}, {"summary": raw, "inferences": [], "checks": []})
+                self.assertIn("\n\n" + escaped + "\n\n", report)
+
     def test_unknown_references_are_marked(self):
         records = {"P1": {"name": "题面", "text": "内容"}}
         report = report_markdown(records, {"summary": "P1", "inferences": ["E1、A3"], "checks": []})
@@ -102,6 +117,18 @@ class OfflineEvidenceTests(unittest.TestCase):
             preview = inspect_sample(path, preview_bytes=256)
             self.assertEqual(preview["text_preview"], "a" * 256)
             self.assertTrue(preview["text_truncated"])
+
+    def test_truncated_text_is_listed_as_missing_information(self):
+        records = {
+            "P1": {"name": "题面.txt", "text": "开头", "truncated": True},
+            "A1": {"name": "附件.txt", "text_preview": "节选", "text_truncated": True},
+            "E1": {"name": "线索.txt", "text": "全文", "truncated": False},
+        }
+        report = report_markdown(records, {"summary": "初读", "inferences": [], "checks": []})
+        missing = report.partition("## 待验证的推断与缺失信息")[2]
+        self.assertIn("P1 题面.txt 的文本仅展示节选", missing)
+        self.assertIn("A1 附件.txt 的文本仅展示节选", missing)
+        self.assertNotIn("E1 线索.txt 的文本仅展示节选", missing)
 
     def test_report_includes_model_diagnostics_and_length_error(self):
         records = {"P1": {"name": "problem.txt", "text": "读取 ELF 头。", "truncated": False}}

@@ -41,11 +41,20 @@ Set-Location .\dist\windows-offline-client
 ```powershell
 python -m unittest discover -s tests
 python -m unittest discover -s windows-qwen4
-python scripts/benchmark_offline.py --runs 5
+python scripts/benchmark_offline.py --runs 5 --output .\ctf-solutions\benchmark.json
 ```
 
-基准先预热一次，然后报告可见首字和总耗时中位数。服务返回生成速度时一并记录。Windows 内存和 GPU 0 显存为整机采样峰值，包含其他进程，采样间隔至少半秒。缺少 `nvidia-smi` 时省略显存。服务冷启动和正常报告生成另行计时。
+基准先预热一次，然后报告可见首字和总耗时中位数。使用 `--output` 将原始样本和指标保存为 UTF-8 JSON，请每次使用新的文件名。服务返回生成速度时一并记录。Windows 内存和 GPU 0 显存为整机采样峰值，包含其他进程，采样间隔至少半秒。缺少 `nvidia-smi` 时省略显存。服务冷启动和正常报告生成另行计时。
 
-断网验收时先完成复制和校验，再由使用者关闭外网连接并从停止状态启动模型。保持回环可用，启用 Kali 时还需保留本机虚拟网络。分别运行纯题面、带文本、带二进制、缺失附件的样例。重试前换用新的输出路径。
+断网验收时先完成复制和校验，再由使用者关闭外网连接并从停止状态启动模型。保持回环可用，启用 Kali 时还需保留本机虚拟网络。分别运行下表中的四例，每次使用新的输出路径。
+
+| 输入 | 检查项 |
+| --- | --- |
+| 纯题面 | 退出码为 0，报告有四个分析章节，材料清单仅含 `P1`。 |
+| 题面与文本附件 | `A1` 的文本与原文件一致，超限时标明节选。 |
+| 题面与二进制附件 | `A1` 的大小和 SHA-256 与 `Get-Item` 和 `Get-FileHash -Algorithm SHA256` 的结果一致。 |
+| 题面与缺失附件 | 退出码为 3，已保存的报告标明该附件未能读取。 |
+
+保存基准 JSON 时，同时记录模型服务和量化版本、上下文长度、启动到模型就绪的耗时，以及本轮使用的附件与分析命令。
 
 [Windows 与 Kali 整合实测记录](evidence/windows-client-integration-2026-12-19.md)

@@ -48,7 +48,10 @@ def list_files(workspace):
     files = []
     with os.scandir(workspace) as entries:
         for entry in entries:
-            info = entry.stat(follow_symlinks=False)
+            try:
+                info = entry.stat(follow_symlinks=False)
+            except FileNotFoundError:
+                continue
             if ordinary_file(info):
                 files.append({"name": entry.name, "size": info.st_size})
     return sorted(files, key=lambda item: (item["name"].casefold(), item["name"]))
@@ -184,7 +187,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 records["E1"] = client.text_record("补充线索", evidence.encode("utf-8"))
             records.update(client.collect_samples(paths, kali=True) if kali else client.collect_samples(paths))
             report = client.run_analysis(records)
-            partial = any("error" in r or "kali_error" in r for r in records.values())
+            partial = client.has_partial_evidence(records)
             self.send_json(200, {"report": report, "seconds": round(monotonic() - start, 1),
                                  "partial": partial})
         finally:

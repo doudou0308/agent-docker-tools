@@ -29,6 +29,10 @@ EXPECTED = set(CLIENT_FILES) | {"python/" + name for name in PYTHON_FILES} | {
 }
 
 
+# One hex digest, two spaces and up to CRLF per fixed ASCII path.
+MAX_MANIFEST_BYTES = sum(68 + len(name) for name in EXPECTED)
+
+
 def sha256_file(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -40,7 +44,11 @@ def sha256_file(path):
 def verify(root):
     root = root.resolve()
     remaining = EXPECTED.copy()
-    for line in (root / MANIFEST).read_text(encoding="utf-8").splitlines():
+    with (root / MANIFEST).open("rb") as stream:
+        manifest = stream.read(MAX_MANIFEST_BYTES + 1)
+    if len(manifest) > MAX_MANIFEST_BYTES:
+        raise ValueError("Manifest exceeds the bundle inventory size limit.")
+    for line in manifest.decode("ascii").splitlines():
         checksum, _, name = line.partition("  ")
         if not re.fullmatch(r"[a-f0-9]{64}", checksum) or name not in remaining:
             raise ValueError(f"Invalid or duplicate manifest entry: {name}")

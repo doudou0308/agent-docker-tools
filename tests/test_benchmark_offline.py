@@ -1,8 +1,11 @@
 from io import BytesIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from scripts.benchmark_offline import process_stream
+from scripts.benchmark_offline import main, process_stream
 
 
 class StreamTimingTests(unittest.TestCase):
@@ -20,6 +23,28 @@ class StreamTimingTests(unittest.TestCase):
         self.assertEqual(result["total_s"], 2.0)
         self.assertEqual(result["text"], "ok")
         self.assertEqual(result["server_tokens_s"], 32)
+
+    def test_reports_streamed_model_errors(self):
+        stream = BytesIO(b'data: {"error":{"message":"model stopped"}}\n')
+        with self.assertRaisesRegex(ValueError, "model stopped"):
+            process_stream(stream, 0)
+
+    def test_saves_utf8_results_to_a_new_path(self):
+        sample = {"first_text_s": 0.25, "total_s": 1.0, "text": "结果"}
+        with TemporaryDirectory() as directory, patch(
+            "scripts.benchmark_offline.measure", return_value=sample
+        ) as measure, patch("scripts.benchmark_offline.sample_memory"):
+            output = Path(directory) / "基准.json"
+            args = ["--runs", "1", "--output", str(output)]
+            main(args)
+            data = output.read_bytes()
+            self.assertIn("结果".encode("utf-8"), data)
+            self.assertEqual(json.loads(data)["runs"], [sample])
+            with self.assertRaises(SystemExit) as error:
+                main(args)
+            self.assertEqual(error.exception.code, 1)
+            self.assertEqual(measure.call_count, 2)
+            self.assertEqual(output.read_bytes(), data)
 
     def test_rejects_incomplete_responses(self):
         for data in (b'', b'data: [DONE]\n', b'data: {"choices":[{"delta":{"content":"incomplete"}}]}\n'):
