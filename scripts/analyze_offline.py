@@ -214,7 +214,8 @@ def analyze(records, diagnostic=None):
 
 def markdown_text(value):
     text = printable_text(" ".join(value.split())).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    return re.sub(r"([\\`*_\[\]()!#])", r"\\\1", text)
+    text = re.sub(r"([\\`*_\[\]()!#])", r"\\\1", text)
+    return re.sub(r"^([0-9]{1,9})?([-+=.~])(?= |[-=~]*$)", r"\1\\\2", text)
 
 
 def printable_text(text):

@@ -58,6 +58,13 @@ class OfflineEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "结构化分析"):
                 analyze({})
 
+    def test_model_summary_cannot_become_a_markdown_block(self):
+        for raw, escaped in (("---", r"\---"), ("- item", r"\- item"), ("- - -", r"\- - -"),
+                             ("1. item", r"1\. item"), ("===", r"\===")):
+            with self.subTest(raw=raw):
+                report = report_markdown({}, {"summary": raw, "inferences": [], "checks": []})
+                self.assertIn("\n\n" + escaped + "\n\n", report)
+
     def test_unknown_references_are_marked(self):
         records = {"P1": {"name": "题面", "text": "内容"}}
         report = report_markdown(records, {"summary": "P1", "inferences": ["E1、A3"], "checks": []})
