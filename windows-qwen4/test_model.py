@@ -138,6 +138,19 @@ class ModelTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "/v1/chat/completions"):
                     model.check()
 
+    def test_capability_probe_requires_the_expected_structured_result(self):
+        models = {"data": [{"id": model.MODEL}]}
+        reply = {"choices": [{"message": {"content": '{"status":"READY"}'}}]}
+        with patch.object(model, "request", side_effect=[models, reply]) as request:
+            model.check_capabilities()
+            body = request.call_args.args[1]
+            self.assertEqual(body["response_format"]["type"], "json_schema")
+            self.assertTrue(body["response_format"]["json_schema"]["strict"])
+        reply["choices"][0]["message"]["content"] = '{"status":"READY","extra":true}'
+        with patch.object(model, "request", side_effect=[models, reply]):
+            with self.assertRaisesRegex(ValueError, "Structured output check failed"):
+                model.check_capabilities()
+
     def test_wrong_model_prevents_inference(self):
         with patch.object(model, "request", return_value={"data": [{"id": "other"}]}) as req:
             with self.assertRaises(ValueError):

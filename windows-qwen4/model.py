@@ -186,12 +186,14 @@ def request(path, body=None):
         conn.close()
 
 
-def check():
+def require_model():
     models = request("models")
     if not isinstance(models, dict) or not isinstance(models.get("data"), list):
         raise ValueError("Invalid model list from /v1/models")
     if not any(isinstance(entry, dict) and entry.get("id") == MODEL for entry in models["data"]):
         raise ValueError("Expected model not found: " + MODEL)
+def check():
+    require_model()
     result = request("chat/completions", {"model": MODEL, "temperature": 0, "max_tokens": 256,
                      "messages": [{"role": "user", "content": "Reply with only the word READY."}]})
     try:
@@ -203,8 +205,47 @@ def check():
     print(MODEL, "READY")
 
 
+READY_SCHEMA = {
+    "type": "object", "properties": {"status": {"type": "string", "enum": ["READY"]}},
+    "required": ["status"], "additionalProperties": False,
+}
+
+
+def probe_completion(prompt, **options):
+    result = request("chat/completions", {
+        "model": MODEL, "temperature": 0, "max_tokens": 128,
+        "chat_template_kwargs": {"enable_thinking": False},
+        "messages": [{"role": "user", "content": prompt}], **options,
+    })
+    try:
+        return result["choices"][0]["message"]
+    except (TypeError, KeyError, IndexError):
+        raise ValueError("Invalid response from /v1/chat/completions") from None
+
+
+def check_structured_output():
+    try:
+        choice = probe_completion(
+            "Return a JSON object with status set to READY.",
+            response_format={"type": "json_schema", "json_schema": {
+                "name": "local_readiness", "schema": READY_SCHEMA, "strict": True,
+            }},
+        )
+        if json.loads(choice["content"]) != {"status": "READY"}:
+            raise ValueError("expected only a status field set to READY")
+    except (TypeError, KeyError, ValueError) as error:
+        raise ValueError(f"Structured output check failed: {error}") from error
+    print(MODEL, "STRUCTURED OUTPUT READY")
+
+
+def check_capabilities():
+    require_model()
+    check_structured_output()
+
+
 if __name__ == "__main__":
-    actions = {"prepare": prepare, "verify": verify, "start": start, "check": check}
+    actions = {"prepare": prepare, "verify": verify, "start": start, "check": check,
+               "check-capabilities": check_capabilities}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=actions)
     try:
