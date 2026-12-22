@@ -39,7 +39,11 @@ class StreamTimingTests(unittest.TestCase):
             main(args)
             data = output.read_bytes()
             self.assertIn("结果".encode("utf-8"), data)
-            self.assertEqual(json.loads(data)["runs"], [sample])
+            result = json.loads(data)
+            self.assertEqual(result["runs"], [sample])
+            self.assertEqual(result["request"]["max_tokens"], 128)
+            self.assertEqual(result["request"]["temperature"], 0)
+            self.assertFalse(result["request"]["chat_template_kwargs"]["enable_thinking"])
             with self.assertRaises(SystemExit) as error:
                 main(args)
             self.assertEqual(error.exception.code, 1)
