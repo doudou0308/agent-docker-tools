@@ -84,6 +84,7 @@ class AppServer(ThreadingHTTPServer):
     daemon_threads = False
 
     def __init__(self, workspace=""):
+        self.model_base_url = client.model_base_url()
         super().__init__(("127.0.0.1", 0), AppHandler)
         self.workspace = workspace
         self.key = secrets.token_urlsafe(24)
@@ -127,7 +128,7 @@ class AppHandler(BaseHTTPRequestHandler):
         if self.path == "/api/config":
             if self.authorized():
                 self.send_json(200, {
-                    "model": client.MODEL_ID, "modelBaseUrl": client.MODEL_BASE_URL,
+                    "model": client.MODEL_ID, "modelBaseUrl": self.server.model_base_url,
                     "workspace": str(self.server.workspace),
                     "maxSamples": client.MAX_SAMPLES, "maxPromptBytes": client.MAX_INPUT_BYTES,
                 })
@@ -205,7 +206,11 @@ def main():
             workspace = str(workspace_path(str(args.workspace.absolute())))
         except (OSError, ValueError) as error:
             parser.exit(1, f"工作区不可用：{error}\n")
-    with AppServer(workspace) as server:
+    try:
+        server = AppServer(workspace)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"界面启动失败：{error}\n")
+    with server:
         url = f"http://127.0.0.1:{server.server_port}/#{server.key}"
         print(url, flush=True)
         if not args.no_browser:

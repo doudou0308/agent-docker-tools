@@ -16,9 +16,11 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 if __package__:
-    from .analyze_offline import MODEL_BASE_URL, MODEL_ID, MAX_RESPONSE_BYTES, write_report
+    from .analyze_offline import MODEL_ID, MAX_RESPONSE_BYTES, model_base_url
+    from .sample_info import write_report
 else:
-    from analyze_offline import MODEL_BASE_URL, MODEL_ID, MAX_RESPONSE_BYTES, write_report
+    from analyze_offline import MODEL_ID, MAX_RESPONSE_BYTES, model_base_url
+    from sample_info import write_report
 
 
 PROMPT = ("请用一句中文指出校验前缀不一致的记录，保留时间、文件名和两个值。"
@@ -69,7 +71,7 @@ def process_stream(response, started):
 
 
 def measure():
-    url = urlsplit(MODEL_BASE_URL)
+    url = urlsplit(model_base_url())
     conn = HTTPConnection(url.hostname, url.port, timeout=120)
     body = json.dumps({
         "model": MODEL_ID, "messages": [{"role": "user", "content": PROMPT}],
