@@ -140,7 +140,7 @@ function displayReport(data) {
     if (line.startsWith("本机模型 `") && !content.childElementCount) continue;
     const heading = /^(#{2,3}) (.*)$/.exec(line);
     const element = document.createElement(heading ? (heading[1].length === 2 ? "h3" : "h4") : "p");
-    element.textContent = (heading ? heading[2] : line).replace(/\\([\\`*_\[\]()!#])/g, "$1")
+    element.textContent = (heading ? heading[2] : line).replace(/\\([\\`*_\[\]()!#+=.~-])/g, "$1")
       .replace(/&(amp|lt|gt);/g, (_, entity) => ({ amp: "&", lt: "<", gt: ">" })[entity]);
     content.append(element);
   }
