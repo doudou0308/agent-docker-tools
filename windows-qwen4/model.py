@@ -50,12 +50,15 @@ def download(item):
 
 
 def unpack(archive, dest, marker):
-    temp = dest.with_suffix(".unpack")
-    temp.mkdir()
-    subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32/tar.exe"),
-                    "-xf", archive.name, "-C", str(temp)], cwd=archive.parent, check=True)
-    found, = temp.rglob(marker)
-    found.parent.rename(dest)
+    with tempfile.TemporaryDirectory(prefix=".unpack-", dir=dest.parent) as temporary:
+        temp = Path(temporary) / "payload"
+        temp.mkdir()
+        subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32/tar.exe"),
+                        "-xf", archive.name, "-C", str(temp)], cwd=archive.parent, check=True)
+        matches = [candidate for candidate in temp.rglob(marker) if candidate.is_file()]
+        if len(matches) != 1:
+            raise ValueError(f"{archive.name}: expected one {marker}, found {len(matches)}")
+        matches[0].parent.rename(dest)
 
 
 def prepare():

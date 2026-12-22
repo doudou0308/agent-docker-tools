@@ -42,6 +42,20 @@ class ModelTests(unittest.TestCase):
             model.unpack(archive, out, "strata.py")
             self.assertEqual((out / "strata.py").read_text(), "ok")
 
+    def test_archive_can_be_retried_after_missing_marker(self):
+        archive = self.root / "control.zip"
+        destination = self.root / "control"
+        with ZipFile(archive, "w") as source:
+            source.writestr("nested/other.txt", "fixture")
+        with self.assertRaisesRegex(ValueError, "expected one strata.py, found 0"):
+            model.unpack(archive, destination, "strata.py")
+        self.assertEqual(list(self.root.iterdir()), [archive])
+        with ZipFile(archive, "w") as source:
+            source.writestr("nested/strata.py", "fixture")
+        model.unpack(archive, destination, "strata.py")
+        self.assertTrue((destination / "strata.py").is_file())
+        self.assertEqual(set(self.root.iterdir()), {archive, destination})
+
     def test_partial_runtime_is_not_accepted(self):
         model.RUNTIME.mkdir()
         (model.RUNTIME / "SHA256SUMS").write_text("")
