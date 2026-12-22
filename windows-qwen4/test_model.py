@@ -50,6 +50,19 @@ class ModelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             model.prepare()
 
+    def test_runtime_manifest_rejects_duplicate_and_ambiguous_entries(self):
+        model.RUNTIME.mkdir()
+        path = model.RUNTIME / "file.bin"
+        path.write_bytes(b"contents")
+        sha = model.digest(path)
+        manifest = model.RUNTIME / "SHA256SUMS"
+        for rows in (["file.bin", "file.bin"], ["file.bin", "FILE.bin"],
+                     ["./file.bin"], ["sub/../file.bin"], ["sub\\file.bin"], ["/file.bin"]):
+            with self.subTest(rows=rows):
+                manifest.write_text("".join(f"{sha}  {name}\n" for name in rows), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Invalid or duplicate runtime manifest"):
+                    model.verify()
+
     def test_no_redirect_or_proxy(self):
         with patch("http.client.HTTPConnection") as http:
             http.return_value.getresponse.return_value.status = 302

@@ -4,7 +4,8 @@ import hashlib
 import http.client
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 import shutil
 import subprocess
 import sys
@@ -100,14 +101,23 @@ def seal(stage):
 
 
 def verify():
-    lines = (RUNTIME / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    root = RUNTIME.resolve()
+    lines = (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
     expected = {TRUNK: TRUNK_HASH, PLE: SOURCES["ple"][2], VISION: SOURCES["vision"][2]}
     required = set(expected) | {"control/python/python.exe", "engine/strata.exe",
                                 "pack/dense.bin", "mtp/experts.bin", PROFILE}
+    seen = set()
     for line in lines:
-        sha, name = line.split("  ", 1)
-        path = (RUNTIME / name).resolve()
-        if RUNTIME not in path.parents or sha != expected.get(name, sha) or digest(path) != sha:
+        sha, _, name = line.partition("  ")
+        relative = PurePosixPath(name)
+        key = name.casefold()
+        if (not re.fullmatch(r"[a-f0-9]{64}", sha) or not relative.parts
+                or relative.is_absolute() or relative.as_posix() != name
+                or ".." in relative.parts or "\\" in name or ":" in name or key in seen):
+            raise ValueError(f"Invalid or duplicate runtime manifest entry: {name}")
+        seen.add(key)
+        path = root / name
+        if path.resolve() != path or sha != expected.get(name, sha) or digest(path) != sha:
             raise ValueError(f"Verification failed: {name}")
         required.discard(name)
     if required:
