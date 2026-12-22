@@ -142,7 +142,8 @@ class ModelTests(unittest.TestCase):
         models = {"data": [{"id": model.MODEL}]}
         reply = {"choices": [{"message": {"content": '{"status":"READY"}'}}]}
         with patch.object(model, "request", side_effect=[models, reply]) as request:
-            model.check_capabilities()
+            model.require_model()
+            model.check_structured_output()
             body = request.call_args.args[1]
             self.assertEqual(body["response_format"]["type"], "json_schema")
             self.assertTrue(body["response_format"]["json_schema"]["strict"])
@@ -150,6 +151,18 @@ class ModelTests(unittest.TestCase):
         with patch.object(model, "request", side_effect=[models, reply]):
             with self.assertRaisesRegex(ValueError, "Structured output check failed"):
                 model.check_capabilities()
+
+    def test_tool_probe_checks_one_function_and_exact_arguments(self):
+        call = {"type": "function", "function": {"name": "echo_status", "arguments": '{"status":"READY"}'}}
+        for calls in ([call], [], [call, call], [
+            {"type": "function", "function": {"name": "different", "arguments": '{"status":"READY"}'}}
+        ], [{"type": "function", "function": {"name": "echo_status", "arguments": '{"status":"NO"}'}}]):
+            with self.subTest(calls=calls), patch.object(model, "probe_completion", return_value={"tool_calls": calls}):
+                if calls == [call]:
+                    model.check_tool_calls()
+                else:
+                    with self.assertRaisesRegex(ValueError, "Tool call check failed"):
+                        model.check_tool_calls()
 
     def test_wrong_model_prevents_inference(self):
         with patch.object(model, "request", return_value={"data": [{"id": "other"}]}) as req:

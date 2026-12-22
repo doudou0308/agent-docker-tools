@@ -192,6 +192,8 @@ def require_model():
         raise ValueError("Invalid model list from /v1/models")
     if not any(isinstance(entry, dict) and entry.get("id") == MODEL for entry in models["data"]):
         raise ValueError("Expected model not found: " + MODEL)
+
+
 def check():
     require_model()
     result = request("chat/completions", {"model": MODEL, "temperature": 0, "max_tokens": 256,
@@ -238,9 +240,31 @@ def check_structured_output():
     print(MODEL, "STRUCTURED OUTPUT READY")
 
 
+def check_tool_calls():
+    name = "echo_status"
+    tool = {"type": "function", "function": {
+        "name": name, "description": "Echo a readiness status.", "parameters": READY_SCHEMA,
+    }}
+    try:
+        message = probe_completion(
+            "Call echo_status with status set to READY. Do not reply with plain text.",
+            tools=[tool],
+        )
+        calls = message["tool_calls"]
+        if not isinstance(calls, list) or len(calls) != 1 or calls[0]["type"] != "function":
+            raise ValueError("expected exactly one function call")
+        function = calls[0]["function"]
+        if function["name"] != name or json.loads(function["arguments"]) != {"status": "READY"}:
+            raise ValueError("unexpected function name or arguments")
+    except (TypeError, KeyError, ValueError) as error:
+        raise ValueError(f"Tool call check failed: {error}") from error
+    print(MODEL, "TOOL CALL READY")
+
+
 def check_capabilities():
     require_model()
     check_structured_output()
+    check_tool_calls()
 
 
 if __name__ == "__main__":
