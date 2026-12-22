@@ -16,13 +16,21 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 if __package__:
-    from .analyze_offline import MODEL_BASE_URL, MODEL_ID, MAX_RESPONSE_BYTES, write_report
+    from .analyze_offline import MODEL_ID, MAX_RESPONSE_BYTES, model_base_url
+    from .sample_info import write_report
 else:
-    from analyze_offline import MODEL_BASE_URL, MODEL_ID, MAX_RESPONSE_BYTES, write_report
+    from analyze_offline import MODEL_ID, MAX_RESPONSE_BYTES, model_base_url
+    from sample_info import write_report
 
 
 PROMPT = ("请用一句中文指出校验前缀不一致的记录，保留时间、文件名和两个值。"
           "12:04 intro.txt expected=5f9a observed=5f9a\n12:05 notes.txt expected=71ab observed=29ff")
+
+
+REQUEST_OPTIONS = {
+    "stream": True, "temperature": 0, "max_tokens": 128,
+    "chat_template_kwargs": {"enable_thinking": False},
+}
 
 
 def process_stream(response, started):
@@ -69,12 +77,11 @@ def process_stream(response, started):
 
 
 def measure():
-    url = urlsplit(MODEL_BASE_URL)
+    url = urlsplit(model_base_url())
     conn = HTTPConnection(url.hostname, url.port, timeout=120)
     body = json.dumps({
         "model": MODEL_ID, "messages": [{"role": "user", "content": PROMPT}],
-        "stream": True, "temperature": 0, "max_tokens": 128,
-        "chat_template_kwargs": {"enable_thinking": False},
+        **REQUEST_OPTIONS,
     }).encode()
     try:
         started = monotonic()
@@ -140,6 +147,7 @@ def main(argv=None):
         monitor.join()
     result = json.dumps({
         "model": MODEL_ID, "python": platform.python_version(), "prompt": PROMPT,
+        "request": {"base_url": model_base_url(), **REQUEST_OPTIONS},
         "warmup": warmup, "runs": runs, "sampled_peaks": peaks,
         "median_first_text_s": median(row["first_text_s"] for row in runs),
         "median_total_s": median(row["total_s"] for row in runs),

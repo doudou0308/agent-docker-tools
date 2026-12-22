@@ -4,7 +4,8 @@ import hashlib
 import http.client
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 import shutil
 import subprocess
 import sys
@@ -49,12 +50,15 @@ def download(item):
 
 
 def unpack(archive, dest, marker):
-    temp = dest.with_suffix(".unpack")
-    temp.mkdir()
-    subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32/tar.exe"),
-                    "-xf", archive.name, "-C", str(temp)], cwd=archive.parent, check=True)
-    found, = temp.rglob(marker)
-    found.parent.rename(dest)
+    with tempfile.TemporaryDirectory(prefix=".unpack-", dir=dest.parent) as temporary:
+        temp = Path(temporary) / "payload"
+        temp.mkdir()
+        subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32/tar.exe"),
+                        "-xf", archive.name, "-C", str(temp)], cwd=archive.parent, check=True)
+        matches = [candidate for candidate in temp.rglob(marker) if candidate.is_file()]
+        if len(matches) != 1:
+            raise ValueError(f"{archive.name}: expected one {marker}, found {len(matches)}")
+        matches[0].parent.rename(dest)
 
 
 def prepare():
@@ -100,14 +104,23 @@ def seal(stage):
 
 
 def verify():
-    lines = (RUNTIME / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    root = RUNTIME.resolve()
+    lines = (root / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
     expected = {TRUNK: TRUNK_HASH, PLE: SOURCES["ple"][2], VISION: SOURCES["vision"][2]}
     required = set(expected) | {"control/python/python.exe", "engine/strata.exe",
                                 "pack/dense.bin", "mtp/experts.bin", PROFILE}
+    seen = set()
     for line in lines:
-        sha, name = line.split("  ", 1)
-        path = (RUNTIME / name).resolve()
-        if RUNTIME not in path.parents or sha != expected.get(name, sha) or digest(path) != sha:
+        sha, _, name = line.partition("  ")
+        relative = PurePosixPath(name)
+        key = name.casefold()
+        if (not re.fullmatch(r"[a-f0-9]{64}", sha) or not relative.parts
+                or relative.is_absolute() or relative.as_posix() != name
+                or ".." in relative.parts or "\\" in name or ":" in name or key in seen):
+            raise ValueError(f"Invalid or duplicate runtime manifest entry: {name}")
+        seen.add(key)
+        path = root / name
+        if path.resolve() != path or sha != expected.get(name, sha) or digest(path) != sha:
             raise ValueError(f"Verification failed: {name}")
         required.discard(name)
     if required:
@@ -173,12 +186,16 @@ def request(path, body=None):
         conn.close()
 
 
-def check():
+def require_model():
     models = request("models")
     if not isinstance(models, dict) or not isinstance(models.get("data"), list):
         raise ValueError("Invalid model list from /v1/models")
     if not any(isinstance(entry, dict) and entry.get("id") == MODEL for entry in models["data"]):
         raise ValueError("Expected model not found: " + MODEL)
+
+
+def check():
+    require_model()
     result = request("chat/completions", {"model": MODEL, "temperature": 0, "max_tokens": 256,
                      "messages": [{"role": "user", "content": "Reply with only the word READY."}]})
     try:
@@ -190,8 +207,69 @@ def check():
     print(MODEL, "READY")
 
 
+READY_SCHEMA = {
+    "type": "object", "properties": {"status": {"type": "string", "enum": ["READY"]}},
+    "required": ["status"], "additionalProperties": False,
+}
+
+
+def probe_completion(prompt, **options):
+    result = request("chat/completions", {
+        "model": MODEL, "temperature": 0, "max_tokens": 128,
+        "chat_template_kwargs": {"enable_thinking": False},
+        "messages": [{"role": "user", "content": prompt}], **options,
+    })
+    try:
+        return result["choices"][0]["message"]
+    except (TypeError, KeyError, IndexError):
+        raise ValueError("Invalid response from /v1/chat/completions") from None
+
+
+def check_structured_output():
+    try:
+        choice = probe_completion(
+            "Return a JSON object with status set to READY.",
+            response_format={"type": "json_schema", "json_schema": {
+                "name": "local_readiness", "schema": READY_SCHEMA, "strict": True,
+            }},
+        )
+        if json.loads(choice["content"]) != {"status": "READY"}:
+            raise ValueError("expected only a status field set to READY")
+    except (TypeError, KeyError, ValueError) as error:
+        raise ValueError(f"Structured output check failed: {error}") from error
+    print(MODEL, "STRUCTURED OUTPUT READY")
+
+
+def check_tool_calls():
+    name = "echo_status"
+    tool = {"type": "function", "function": {
+        "name": name, "description": "Echo a readiness status.", "parameters": READY_SCHEMA,
+    }}
+    try:
+        message = probe_completion(
+            "Call echo_status with status set to READY. Do not reply with plain text.",
+            tools=[tool],
+        )
+        calls = message["tool_calls"]
+        if not isinstance(calls, list) or len(calls) != 1 or calls[0]["type"] != "function":
+            raise ValueError("expected exactly one function call")
+        function = calls[0]["function"]
+        if function["name"] != name or json.loads(function["arguments"]) != {"status": "READY"}:
+            raise ValueError("unexpected function name or arguments")
+    except (TypeError, KeyError, ValueError) as error:
+        raise ValueError(f"Tool call check failed: {error}") from error
+    print(MODEL, "TOOL CALL READY")
+
+
+def check_capabilities():
+    require_model()
+    check_structured_output()
+    check_tool_calls()
+
+
 if __name__ == "__main__":
-    actions = {"prepare": prepare, "verify": verify, "start": start, "check": check}
+    actions = {"prepare": prepare, "verify": verify, "start": start, "check": check,
+               "check-capabilities": check_capabilities}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=actions)
     try:

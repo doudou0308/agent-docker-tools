@@ -42,6 +42,20 @@ class ModelTests(unittest.TestCase):
             model.unpack(archive, out, "strata.py")
             self.assertEqual((out / "strata.py").read_text(), "ok")
 
+    def test_archive_can_be_retried_after_missing_marker(self):
+        archive = self.root / "control.zip"
+        destination = self.root / "control"
+        with ZipFile(archive, "w") as source:
+            source.writestr("nested/other.txt", "fixture")
+        with self.assertRaisesRegex(ValueError, "expected one strata.py, found 0"):
+            model.unpack(archive, destination, "strata.py")
+        self.assertEqual(list(self.root.iterdir()), [archive])
+        with ZipFile(archive, "w") as source:
+            source.writestr("nested/strata.py", "fixture")
+        model.unpack(archive, destination, "strata.py")
+        self.assertTrue((destination / "strata.py").is_file())
+        self.assertEqual(set(self.root.iterdir()), {archive, destination})
+
     def test_partial_runtime_is_not_accepted(self):
         model.RUNTIME.mkdir()
         (model.RUNTIME / "SHA256SUMS").write_text("")
@@ -49,6 +63,19 @@ class ModelTests(unittest.TestCase):
             model.verify()
         with self.assertRaises(ValueError):
             model.prepare()
+
+    def test_runtime_manifest_rejects_duplicate_and_ambiguous_entries(self):
+        model.RUNTIME.mkdir()
+        path = model.RUNTIME / "file.bin"
+        path.write_bytes(b"contents")
+        sha = model.digest(path)
+        manifest = model.RUNTIME / "SHA256SUMS"
+        for rows in (["file.bin", "file.bin"], ["file.bin", "FILE.bin"],
+                     ["./file.bin"], ["sub/../file.bin"], ["sub\\file.bin"], ["/file.bin"]):
+            with self.subTest(rows=rows):
+                manifest.write_text("".join(f"{sha}  {name}\n" for name in rows), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Invalid or duplicate runtime manifest"):
+                    model.verify()
 
     def test_no_redirect_or_proxy(self):
         with patch("http.client.HTTPConnection") as http:
@@ -110,6 +137,32 @@ class ModelTests(unittest.TestCase):
             with patch.object(model, "request", side_effect=[{"data": [{"id": model.MODEL}]}, reply]):
                 with self.assertRaisesRegex(ValueError, "/v1/chat/completions"):
                     model.check()
+
+    def test_capability_probe_requires_the_expected_structured_result(self):
+        models = {"data": [{"id": model.MODEL}]}
+        reply = {"choices": [{"message": {"content": '{"status":"READY"}'}}]}
+        with patch.object(model, "request", side_effect=[models, reply]) as request:
+            model.require_model()
+            model.check_structured_output()
+            body = request.call_args.args[1]
+            self.assertEqual(body["response_format"]["type"], "json_schema")
+            self.assertTrue(body["response_format"]["json_schema"]["strict"])
+        reply["choices"][0]["message"]["content"] = '{"status":"READY","extra":true}'
+        with patch.object(model, "request", side_effect=[models, reply]):
+            with self.assertRaisesRegex(ValueError, "Structured output check failed"):
+                model.check_capabilities()
+
+    def test_tool_probe_checks_one_function_and_exact_arguments(self):
+        call = {"type": "function", "function": {"name": "echo_status", "arguments": '{"status":"READY"}'}}
+        for calls in ([call], [], [call, call], [
+            {"type": "function", "function": {"name": "different", "arguments": '{"status":"READY"}'}}
+        ], [{"type": "function", "function": {"name": "echo_status", "arguments": '{"status":"NO"}'}}]):
+            with self.subTest(calls=calls), patch.object(model, "probe_completion", return_value={"tool_calls": calls}):
+                if calls == [call]:
+                    model.check_tool_calls()
+                else:
+                    with self.assertRaisesRegex(ValueError, "Tool call check failed"):
+                        model.check_tool_calls()
 
     def test_wrong_model_prevents_inference(self):
         with patch.object(model, "request", return_value={"data": [{"id": "other"}]}) as req:

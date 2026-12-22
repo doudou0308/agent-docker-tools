@@ -21,9 +21,12 @@
 
 ```powershell
 .\model.cmd check
+.\model.cmd check-capabilities
 ```
 
-端口占用时，可在两个窗口分别设置 `$env:QWEN4_PORT='18081'` 再执行 start 和 check。端口取值为 1 至 65535，仅监听 IPv4 回环地址。项目客户端默认使用 8080，使用它时请保持默认端口。校验失败时从可信副本恢复文件，或在新目录重新准备。启动异常请查看 `state\端口号\engine.log`，日志和运行配置仅保留在本机。
+`check-capabilities` 先核对模型 ID，再分别请求一个带 JSON Schema 的状态对象和一个固定回显函数调用。输出 `STRUCTURED OUTPUT READY` 和 `TOOL CALL READY` 即通过。探测仅校验返回值，回显函数不会执行。
+
+端口占用时，可在两个窗口分别设置 `$env:QWEN4_PORT='18081'` 再执行 start 和 check。端口取值为 1 至 65535，仅监听 IPv4 回环地址。从同样设置了 `QWEN4_PORT` 的窗口启动项目客户端，分析界面、CLI 与基准会使用该回环端口。校验失败时从可信副本恢复文件，或在新目录重新准备。启动异常请查看 `state\端口号\engine.log`，日志和运行配置仅保留在本机。
 
 ## 文件来源和本机验证
 

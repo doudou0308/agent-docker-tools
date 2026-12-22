@@ -93,8 +93,22 @@ class StructuredOutputError(RuntimeError):
     """The local runtime explicitly rejected the generated JSON."""
 
 
+def model_base_url():
+    value = os.environ.get("QWEN4_PORT")
+    if value is None:
+        return MODEL_BASE_URL
+    try:
+        port = int(value)
+    except ValueError:
+        port = 0
+    if not 1 <= port <= 65535:
+        raise ValueError("QWEN4_PORT 必须为 1 到 65535 的整数。")
+    return f"http://127.0.0.1:{port}/v1"
+
+
 def request_json(body, *, timeout=120):
-    endpoint = urlsplit(MODEL_BASE_URL)
+    base_url = model_base_url()
+    endpoint = urlsplit(base_url)
     path = endpoint.path.rstrip("/") + "/chat/completions"
     connection = HTTPConnection(endpoint.hostname, endpoint.port, timeout=timeout)
     try:
@@ -115,10 +129,10 @@ def request_json(body, *, timeout=120):
             raise RuntimeError(f"本地推理服务 HTTP {response.status}，请用 model.cmd check 检查模型 ID 和服务状态。")
         return json.loads(data)
     except SocketTimeout as error:
-        raise RuntimeError(f"等待本地推理服务超时（{MODEL_BASE_URL}，{timeout} 秒）。"
+        raise RuntimeError(f"等待本地推理服务超时（{base_url}，{timeout} 秒）。"
                            "请检查模型服务是否仍在处理请求，再决定是否重试。") from error
     except (OSError, HTTPException, ValueError) as error:
-        raise RuntimeError(f"本地模型服务请求失败（{MODEL_BASE_URL}）：{error}") from error
+        raise RuntimeError(f"本地模型服务请求失败（{base_url}）：{error}") from error
     finally:
         connection.close()
 

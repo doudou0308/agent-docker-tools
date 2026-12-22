@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 from socket import timeout as SocketTimeout
 import struct
 import tempfile
@@ -187,6 +188,22 @@ class OfflineEvidenceTests(unittest.TestCase):
             diagnostic = {}
             result = analyze({}, diagnostic)
             self.assertNotIn("服务端计时", report_markdown({}, result, diagnostic))
+
+    def test_custom_port_only_changes_the_loopback_port(self):
+        with mock.patch.dict(os.environ, {"QWEN4_PORT": "18081"}), mock.patch(
+            "scripts.analyze_offline.HTTPConnection"
+        ) as http:
+            response = http.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b"{}"
+            self.assertEqual(request_json({}), {})
+            http.assert_called_once_with("127.0.0.1", 18081, timeout=120)
+        with mock.patch.dict(os.environ, {"QWEN4_PORT": "https://example.org"}), mock.patch(
+            "scripts.analyze_offline.HTTPConnection"
+        ) as http:
+            with self.assertRaisesRegex(ValueError, "QWEN4_PORT"):
+                request_json({})
+            http.assert_not_called()
 
     def test_timeout_identifies_local_service_and_wait_limit(self):
         with mock.patch("scripts.analyze_offline.HTTPConnection") as http:
