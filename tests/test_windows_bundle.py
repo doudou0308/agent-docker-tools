@@ -40,7 +40,7 @@ class WindowsBundleTests(unittest.TestCase):
         self.assertEqual(source["bytes"], self.archive.stat().st_size)
         self.assertIn("..\\scripts", (copied / "python/python314._pth").read_text().splitlines())
         for cmd, target in (("analyze", "analyze_offline"), ("open-ui", "offline_ui"),
-                            ("verify", "verify_windows_bundle")):
+                            ("verify", "verify_windows_bundle"), ("benchmark", "benchmark_offline")):
             launch = (copied / (cmd + ".cmd")).read_bytes()
             self.assertIn(b'"%~dp0python\\python.exe" -B "%~dp0scripts\\' + target.encode() + b'.py"', launch)
             self.assertTrue(launch.endswith(b"exit /b %errorlevel%\r\n"))
@@ -63,6 +63,7 @@ class WindowsBundleTests(unittest.TestCase):
         wanted = {
             "LICENSE", "scripts/analyze_offline.py", "scripts/kali_evidence.py",
             "scripts/offline_ui.py", "scripts/sample_info.py", "scripts/verify_windows_bundle.py",
+            "scripts/benchmark_offline.py",
             "scripts/offline_ui_static/index.html", "scripts/offline_ui_static/app.js",
             "scripts/offline_ui_static/app.css",
         }
@@ -75,7 +76,7 @@ class WindowsBundleTests(unittest.TestCase):
             package.build(self.root, self.output)
         files = {p.relative_to(self.output).as_posix() for p in self.output.rglob("*") if p.is_file()}
         self.assertEqual(files, wanted | {"python/" + name for name in PYTHON_FILES} | {
-            "analyze.cmd", "verify.cmd", "open-ui.cmd", "README.md", "SOURCES.json", MANIFEST,
+            "analyze.cmd", "verify.cmd", "open-ui.cmd", "benchmark.cmd", "README.md", "SOURCES.json", MANIFEST,
             "examples/transfer.log", "examples/problem.txt",
         })
         extra = self.output / "scripts/extra.py"

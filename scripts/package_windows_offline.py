@@ -56,6 +56,7 @@ def build(source, output):
 def write_launchers(stage):
     for name, script, arguments in (
         ("analyze.cmd", "analyze_offline.py", "%*"),
+        ("benchmark.cmd", "benchmark_offline.py", "%*"),
         ("open-ui.cmd", "offline_ui.py", '--workspace "%~dp0examples" %*'),
         ("verify.cmd", "verify_windows_bundle.py", '"%~dp0."'),
     ):
