@@ -1,12 +1,12 @@
 # 命令与配置速查
 
-[返回首页](../README.md) · [样本清单](#样本报告与交付) · [离线镜像](#离线安装) · [IDE 和 DSH](#连接-ide-和-dsh) · [五档对照](#五档对照) · [资源与调试](#主机配置与调试)
+[返回首页](../README.md) · [样本清单](#样本报告与交付) · [离线镜像](#离线安装) · [Windows 模型](#windows-本地模型) · [IDE 和 DSH](#连接-ide-和-dsh) · [五档对照](#五档对照) · [资源与调试](#主机配置与调试)
 
 以下示例使用 Linux shell，除非另有说明，都在仓库根目录执行。Windows 初读客户端请看[源码用法](windows-offline-cli.md)和[便携版](windows-offline-bundle.md)。
 
 ## 准备示例文件
 
-尚未创建 `samples/hello.txt` 时运行。`set -C` 防止覆盖已有的普通文件。若已用首页的示例创建过同一文件，可直接跳到下一节。
+尚未创建 `samples/hello.txt` 时运行。`set -C` 防止覆盖已有的普通文件。首页使用 `warmup.bin` 演示工具调用，这里的清单与离线镜像示例改用一份小文本。
 
 ~~~sh
 mkdir -p samples ctf-solutions
@@ -140,6 +140,33 @@ docker compose -f compose.offline.yml run --rm -T --user "$(id -u):$(id -g)" off
   --identify --output /reports/hello.json /samples/hello.txt
 cat ctf-solutions/hello.json
 ~~~
+
+## Windows 本地模型
+
+**首次准备**　[模型轻量包](https://github.com/doudou0308/agent-docker-tools/releases/tag/qwen4-windows-v1.0.0)和[分析客户端](windows-offline-cli.md)分开提供。按[部署说明](../windows-qwen4/README.md)校验轻量包，在模型目录联网运行一次 `.\model.cmd prepare`。下载约 34 GB，转换时建议预留 85 GB。已有完整模型目录可跳过这一步。
+
+**启动模型**　在模型目录打开 PowerShell，运行 `.\model.cmd verify`，校验通过后运行 `.\model.cmd start` 并保留窗口。另开窗口进入同一目录运行 `.\model.cmd check`，看到 `qwen4-35b-a3b-ud-iq4_xs READY` 后启动客户端。
+
+> 赛前如需验证结构化输出和工具调用，可在当前源码仓库根目录运行 `python windows-qwen4/model.py check-capabilities`。`qwen4-windows-v1.0.0` 标签中的启动脚本只提供基础自检 `check`。
+
+**生成第一份报告**　以下两种入口任选其一。
+
+- **源码版**　在仓库根目录运行 `python scripts/offline_ui.py`。粘贴题面，按需载入目录、勾选最多 8 个附件，点击“开始分析”再“下载 Markdown”。用完点击“退出”。也可用[源码 CLI](windows-offline-cli.md#从源码启动)传入题面、附件和补充线索。
+- **便携版**　在客户端目录运行 `.\verify.cmd`，通过后双击 `open-ui.cmd`，或在该目录用 PowerShell 运行随包样例。输出文件名必须尚未使用。
+
+```powershell
+.\analyze.cmd --problem .\examples\problem.txt --sample .\examples\transfer.log --output .\first.md
+```
+
+**怎么核对报告？** 打开 `first.md`，先看“已观察到的证据”里的 `A1 transfer.log`。
+
+```text
+12:05 notes.txt expected=71ab observed=29ff
+```
+
+这行日志能确认两个前缀不同。实际提交的附件是 `transfer.log`，原始 `notes.txt` 仍然缺失，差异原因有待核实。再看其余三节，检查题意判断、推断与缺失信息、人工检查建议能否对应到题面或附件。
+
+[本机复测记录](evidence/windows-client-integration-2026-12-19.md)覆盖真实模型和便携包解压。物理断网冷启动和新机安装还需在目标机器上[另行验证](windows-offline-cli.md#复测)。
 
 ## 连接 IDE 和 DSH
 

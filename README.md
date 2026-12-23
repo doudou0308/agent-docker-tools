@@ -2,146 +2,158 @@
 
 [![核心发布检查](https://github.com/doudou0308/agent-docker-tools/actions/workflows/release-check.yml/badge.svg)](https://github.com/doudou0308/agent-docker-tools/actions/workflows/release-check.yml) [![CTF 隔离与构建检查](https://github.com/doudou0308/agent-docker-tools/actions/workflows/ctf-check.yml/badge.svg)](https://github.com/doudou0308/agent-docker-tools/actions/workflows/ctf-check.yml)
 
-**给 CTF 选手的本地文件检查与读题工具。** 计算附件的 SHA-256、核对 ELF 架构，或把题面和文件证据整理成一份中文报告。Python 脚本、Windows 客户端和 Docker 工具箱可以独立使用。
+**赛前把工具装进 Docker，赛中让 Agent 直接分析 CTF 附件。**
 
-| 我想做什么 | 需要准备 | 从这里开始 |
+把附件放进 `samples/`，在 DSH 或 IDE 里说清想查什么。Agent 通过 MCP 选择容器里已装好的工具，读回结果，再决定下一步。换一道题只需换附件，省去临时装依赖、切换终端和反复粘贴输出的时间。
+
+[实战案例](#实战案例) · [按赛道看工具](#预装工具) · [快速开始](#快速开始) · [接入 DSH](#接入-dsh) · [架构与数据流](#架构与数据流) · [参与共建](#参与共建)
+
+## 实战案例
+
+**DAS6月-xuans · 逆向 · DSH + 本地 Qwen4 + Kali Docker**
+
+选手把没有扩展名的 `DAS6月-xuans` 交给 DSH。本地模型通过 `adt-toolbox` 调用容器里的 `file`、`sha256sum` 和 `strings`，**约 6.3 秒拿到文件类型和指纹**。经过后续多轮分析，DSH 找到了通过本地验证的候选 flag。
+
+| 距收到题目 | 实际调用 | 选手拿到的结果 |
 | --- | --- | --- |
-| 核对文件大小和 SHA-256，找出哪份附件变了 | Python 3.8+ | [检查第一个文件](#快速开始) · [比较两次清单](docs/usage.md#比较两次样本清单) |
-| 读题、核对日志、保存中文 Markdown | Windows x64 和本机模型 | [Windows 本地模型](#windows-本地模型) · [已有便携目录](docs/windows-offline-bundle.md) |
-| 看 ELF 架构、归档目录或函数伪代码 | Linux amd64、Docker Engine 和 Compose | [启动核心容器](#启动核心容器) |
-| 从 IDE 或 DSH 调用工具、读取报告 | 支持 MCP 的客户端 | [选择连接方式](#接入-dsh) · [TRAE 连接 Kali](agent-work/README.md#trae-连接-kali-docker) |
+| 6.3 秒 | `file_type`、`sha256` | 64 位小端 x86-64 ELF，静态链接，已剥离符号。摘要与原附件一致。 |
+| 10.8 秒 | `strings` | 返回带偏移的可打印字符串。`truncated: true` 表示只拿到 32 KiB 预览。 |
+| 约 67 分 9 秒 | 多轮分析后在容器内做正反例验证 | 样本对候选答案返回 `You are right`，改动候选后返回 `Wrong`。 |
 
-[架构与数据流](#架构与数据流) · [离线安装](#离线安装) · [常见问题](#常见问题) · [参与共建](#参与共建) · [命令速查](docs/usage.md)
+**时间花在哪儿？** DSH 记录的三次 MCP 调用从发出到返回分别用了 68、29 和 27 毫秒，合计 **124 毫秒**。前 10.8 秒还包含模型选工具和两轮调用之间的等待。后续分析中，选手继续与 Agent 交互，Agent 还通过 SSH 在容器内执行了命令。会话只记录了本地验证结果，没有平台判题记录。
+
+<details>
+<summary>查看样本指纹与计时依据</summary>
+
+- 2026 年 12 月 17 日的 DSH 会话使用本地模型 `qwen4-35b-a3b-ud-iq4_xs`。附件大小为 909,912 字节，SHA-256 为 `6481858a735fc405dbec3d8dba575baf24b754f08f70d74c71c8c4cabc9324e2`。
+- 以该题消息到达 DSH 的时间 12:38:03.606 为起点。文件类型、摘要、字符串预览分别在 12:38:09.892、12:38:09.921、12:38:14.435 返回。正反例输出于 13:45:12.981 返回。
+- 当时模型和容器已经运行。用时包含模型等待和人工交互，未做手工操作对照。期间 GhidraMCP 导入曾报路径错误和超时。这里仅列实际返回的结果，省略题目附件、答案和原始会话。
+
+</details>
+
+## 预装工具
+
+**核心版 `core`** 适合先接通 Agent，提供 12 个核心工具 ID 和独立的 GhidraMCP 服务。**CTF 默认分析档** 继承核心版，另有 7 个 CTF 工具 ID。两份索引合计 19 个 ID，镜像中还装有只提供命令行或库接口的工具。
+
+| 赛道或材料 | 镜像内的代表工具 | Agent 能直接调用什么 |
+| --- | --- | --- |
+| 通用附件、压缩包 | `file`、`sha256sum`、`xxd`、`strings`、`bsdtar` | 核心版 `file_type`、`sha256`、`hex_header`、`strings`、`archive_list` |
+| Web 题的 JSON 附件 | `jq` | 核心版 `json_shape` 查看顶层键、数组长度或值类型 |
+| Pwn / 二进制格式 | GNU `readelf` | 核心版 `elf_header`、`elf_sections`、`elf_segments`、`elf_dynamic`、`elf_notes` |
+| 逆向 / Android | Ghidra 12.1.4、GhidraMCP 7.0.0，CTF 档另含 JADX | Ghidra 通过独立的 SSE 服务接入。JADX 走容器命令行 |
+| Misc / 图片与多媒体 | `pngcheck`、`zsteg`、ImageMagick、FFmpeg、SoX | CTF 档 `pngcheck`、`zsteg_check`，其余走命令行 |
+| 固件与取证 | Binwalk、Foremost、Sleuth Kit、Volatility 3 | CTF 档 `binwalk_scan` 识别文件签名，其余单独调用 |
+| 离线流量包 | TShark、Scapy | CTF 档提供命令行或 Python 接口 |
+
+表中按常见材料列举部分工具。用 `adt_list_tools` 查核心索引，用 `ctf_list_tools` 查扩展索引。先看 `available`，确认当前镜像里哪些工具可用。[工具清单](docs/ctf-tools-inventory.md) · [五档与镜像体积](docs/usage.md#五档对照)
 
 ## 快速开始
 
-先用仓库自带的 `LICENSE` 验证文件读取。只用 Python 标准库，无需 Docker、模型或测试附件。已有源码时从仓库根目录执行最后一行。Linux 上可将 `python` 换成 `python3`。
+下面用仓库里的一张 PNG 做赛前演练。把它改名为 `warmup.bin`，让 Agent 根据文件内容判断格式和尺寸。请准备完整源码仓库、Linux amd64 上的 Docker Engine 与 Compose，以及支持 MCP 的 Agent。可以沿用现有模型。
+
+### 启动核心容器
+
+在 Docker 主机上运行。首次构建需要联网，建议在赛前完成。已有源码时从仓库根目录执行后四行。
 
 ```sh
 git clone https://github.com/doudou0308/agent-docker-tools.git
 cd agent-docker-tools
-python scripts/sample_info.py LICENSE
+mkdir -p samples ctf-solutions
+cp -n docs/screenshots/batch-filter.png samples/warmup.bin
+docker compose up --build --wait --wait-timeout 240
+docker compose exec -T agent adt-tools run file_type warmup.bin
 ```
 
-终端会输出一行 JSON。`name` 应为 `LICENSE`，`size_bytes` 是本地文件的字节数。用 PowerShell 的 `Get-FileHash .\LICENSE` 或 Linux 的 `sha256sum LICENSE` 核对 `sha256`。Git 检出时可能转换换行符，请比较同一份文件。
+看到 `exit_code` 为 `0`，且 `output` 包含 `PNG image data` 和 `1704 x 312`，就说明容器能读到附件。`cp -n` 会保留已有文件，若结果不同先检查是否重名。
 
-要保存结果，运行 `python scripts/sample_info.py --output ctf-solutions/license.json LICENSE`。换成自己的文件时替换最后一个参数。处理整个目录可用[批量筛选与去重](docs/usage.md#批量筛选与去重)。
+赛中已有核心镜像时，用 `docker compose up --no-build --wait --wait-timeout 240` 启动。需要图片结构检查等扩展能力时，赛前按 [CTF 默认分析档](docs/ctf-profile.md#启用默认分析档)构建，并沿用该档的 Compose 配置启动。
+
+### 接入 DSH
+
+**只需选一种接入方式。** 第一次先注册 `adt-toolbox`，无需同时配置报告服务或 Ghidra。
+
+| 使用环境 | 如何接入 |
+| --- | --- |
+| DSH 与 Docker 在同一台机器 | 将 [DSH 注册示例](agent-work/dsh-registration.yml) 中的 `adt-toolbox-mcp` 条目加入 `cordis.patch.yml` 的 `insert` 列表，重新加载配置。[可复制的配置提示词](docs/usage.md#接入-dsh) |
+| Windows 运行 DSH 或 TRAE，Kali 虚拟机运行 Docker | 通过 SSH 连接 [DSH 工具箱](agent-work/README.md#按用途调用容器工具) 或导入 [TRAE 模板](agent-work/README.md#trae-连接-kali-docker)。附件放到 **Kali 仓库** 的 `samples/` |
+| 其他支持本地 stdio 的 MCP 客户端 | Docker 在本机时，把下方 `adt-toolbox` 条目合并进现有 `mcpServers` |
+
+```json
+{
+  "mcpServers": {
+    "adt-toolbox": {
+      "command": "docker",
+      "args": ["exec", "-i", "agent-docker-tools", "adt-tools", "mcp"]
+    }
+  }
+}
+```
+
+### 让 Agent 分析第一个附件
+
+在刚接入工具箱的会话中发送下面这段话。
+
+> 用 adt-toolbox 检查 `warmup.bin`。先列出可用工具，再通过文件类型和文件头判断真实格式、宽度和高度。给出对应的工具 ID 和证据，标明超时或截断情况。不要执行附件。
+
+可以用[原图](docs/screenshots/batch-filter.png)核对回答。`file_type` 应识别出 **1704 × 312 的 PNG**，`hex_header` 返回的前八字节应为 `89 50 4e 47 0d 0a 1a 0a`。只列出工具名，说明还没验证样本读取。
+
+换成比赛附件时，`samples/round1/demo.bin` 对应的参数是 `round1/demo.bin`。在 CTF 默认分析档中，还可以让 Agent 用 `pngcheck` 复核上面的图片。注意两个接口接收文件名的方式不同。
+
+| 接口 | 参数示例 |
+| --- | --- |
+| `adt_run_tool` | `{"tool_id":"file_type","sample":"warmup.bin"}` |
+| `ctf_run_tool` | `{"tool_id":"pngcheck","args":["warmup.bin"]}` |
 
 ## 架构与数据流
 
 ```mermaid
 flowchart LR
-    F["本机文件"] --> S["sample_info.py"]
-    S --> R["文件报告或批量清单"]
-    S -->|静态证据| W["Windows 界面 / CLI"]
-    P["题面和线索"] --> W
-    W <-->|回环 HTTP| M["本机 Qwen4"]
-    W --> A["中文初读报告"]
-    I["IDE / DSH"] -->|stdio| H["report_mcp.py"]
-    H --> HR["本机样本与报告"]
-    I -->|stdio| T["容器 adt-tools"]
-    T -->|只读| D["Docker 主机 samples/"]
-    I -->|SSE| L["mcp-relay"]
-    L --> G["容器 GhidraMCP"]
+    U["选手提供题面和相对路径"] --> A["DSH / IDE 中的 Agent"]
+    A <-->|MCP stdio| T["adt-toolbox"]
+    T --> C["核心工具与 CTF 扩展"]
+    A <-->|MCP SSE| R["mcp-relay"]
+    R --> G["GhidraMCP"]
+    S["Docker 主机 samples/"] -->|只读挂载| C
+    S -->|只读挂载| G
 ```
 
-- **文件事实从哪里来？** [采集脚本](scripts/sample_info.py)只读文件，计算完整摘要。[Windows 客户端](scripts/analyze_offline.py)复用它采集文件头、文本节选或 ZIP 目录等证据，直接写入报告。模型负责概括题意、提出推断和建议，附件内容不会被执行。
-- **文件放在哪台机器？** [报告服务](scripts/report_mcp.py)读取启动它的机器上的文件。[容器工具箱](docker/adt_tools.py)读取 Docker 主机的 `samples/`。Windows 和虚拟机各有自己的文件系统，同名目录不会自动同步。
-- **数据会发到哪里？** Windows 模型请求只走本机回环。显式启用 [Kali 复核](docs/windows-offline-bundle.md#可选的-kali-复核)才会把所选附件经 SSH 发往本机虚拟机。使用其他 IDE 或 DSH 时，工具结果会返回给该客户端，请另行确认其模型和数据设置。
+- **Agent 选工具。** [核心工具箱](docker/adt_tools.py)用 `adt_list_tools` 和 `adt_run_tool` 两个 MCP 接口提供 12 个工具 ID。Agent 按需查用途和参数，不用为每条命令配置一个服务。
+- **容器读附件。** [Compose](docker-compose.yml) 把 `samples/` 只读挂到 `/root/challenges`。核心服务只加入内部网络。[GhidraMCP](agent-work/.mcp.json) 由中继在 `http://127.0.0.1:8766/sse` 提供，跨主机使用[本地转发](docs/usage.md#连接-ide-和-dsh)。
+- **选手核对结果。** 核心调用返回 `output`、`exit_code`、`timed_out` 和 `truncated`。每次最多 15 秒、预览最多 32 KiB。工具结果会进入 Agent 会话，离线参赛还需准备好本地模型和客户端。
 
-## Windows 本地模型
+**工具太多也会拖慢首轮响应。** 在[另一次 DSH 对照测试](docs/dsh-static-benchmark.md)中，精简主 Agent 可见工具并委派附件检查后，首轮输入从 135,723 降至 1,137 tokens，提示词读取耗时从 121.45 秒降至 2.06 秒。两次会话的提示词也有差异，这组数据只衡量主 Agent 首轮请求。
 
-**首次准备**　[模型轻量包](https://github.com/doudou0308/agent-docker-tools/releases/tag/qwen4-windows-v1.0.0)和[分析客户端](docs/windows-offline-cli.md)分开提供。按[部署说明](windows-qwen4/README.md)校验轻量包，在模型目录联网运行一次 `.\model.cmd prepare`。下载约 34 GB，转换时建议预留 85 GB。已有完整模型目录可跳过这一步。
+## 参与共建
 
-**启动模型**　在模型目录打开 PowerShell，运行 `.\model.cmd verify`，校验通过后运行 `.\model.cmd start` 并保留窗口。另开窗口进入同一目录运行 `.\model.cmd check`，看到 `qwen4-35b-a3b-ud-iq4_xs READY` 后启动客户端。
+想先改一小处，可以用 `python -m unittest discover -s tests -p test_adt_tools.py` 跑工具箱测试，再看[如何核对工具索引](CONTRIBUTING.md#让-agent-选对工具)。不用下载模型权重。
 
-> 赛前如需验证结构化输出和工具调用，可在当前源码仓库根目录运行 `python windows-qwen4/model.py check-capabilities`。`qwen4-windows-v1.0.0` 标签中的启动脚本只提供基础自检 `check`。
-
-**生成第一份报告**　以下两种入口任选其一。
-
-- **源码版**　在仓库根目录运行 `python scripts/offline_ui.py`。粘贴题面，按需载入目录、勾选最多 8 个附件，点击“开始分析”再“下载 Markdown”。用完点击“退出”。也可用[源码 CLI](docs/windows-offline-cli.md#从源码启动)传入题面、附件和补充线索。
-- **便携版**　在客户端目录运行 `.\verify.cmd`，通过后双击 `open-ui.cmd`，或在该目录用 PowerShell 运行随包样例。输出文件名必须尚未使用。
-
-```powershell
-.\analyze.cmd --problem .\examples\problem.txt --sample .\examples\transfer.log --output .\first.md
-```
-
-**怎么核对报告？** 打开 `first.md`，先看“已观察到的证据”里的 `A1 transfer.log`。
-
-```text
-12:05 notes.txt expected=71ab observed=29ff
-```
-
-这行日志能确认两个前缀不同。实际提交的附件是 `transfer.log`，原始 `notes.txt` 仍然缺失，差异原因有待核实。再看其余三节，检查题意判断、推断与缺失信息、人工检查建议能否对应到题面或附件。
-
-## 启动核心容器
-
-在 Linux amd64 的仓库根目录执行。首次构建需要联网，已有镜像可省略 `--build`。以下命令用一个新文本文件验证容器能否读到宿主机的样本。
-
-```sh
-mkdir -p samples ctf-solutions
-(set -C; printf 'hello from agent-docker-tools\n' > samples/hello.txt)
-docker compose up --build --wait --wait-timeout 240
-docker compose exec -T agent adt-tools run file_type hello.txt
-```
-
-`output` 应包含 `ASCII text`，`exit_code` 应为 `0`。如果 `hello.txt` 已存在，创建命令会拒绝覆盖，请换一个文件名。换成自己的样本时，`samples/case/demo.bin` 对应的参数是 `case/demo.bin`。
-
-[核心 Compose](docker-compose.yml) 将 `samples/` 和 `scripts/` 只读挂载到 `/root/challenges` 和 `/root/scripts`，将 `ctf-solutions/` 挂载到可写的 `/root/ctf-solutions`。核心服务只加入内部网络，`mcp-relay` 只在宿主机回环地址发布 GhidraMCP。
-
-用 `docker compose exec -T agent adt-tools list` 查看核心工具。接入 DSH 时保持容器运行，结束后用 `docker compose down` 停止服务。
-
-## 接入 DSH
-
-同一台机器可以配置多个 MCP 服务，按需注册即可。如果 Docker 运行在虚拟机里，先看[跨主机配置](agent-work/README.md#按用途调用容器工具)。
-
-| 需要的能力 | 连接方式 | 如何验证 |
-| --- | --- | --- |
-| 调用容器命令 | 把 [DSH 示例](agent-work/dsh-registration.yml) 中的 `adt-toolbox` 条目加入 `cordis.patch.yml` 的 `insert` 列表，重新加载配置 | 调用 `adt_list_tools` 应看到 12 个核心 ID，再用下方示例验证文件读取 |
-| 查看已有报告 | 按[报告服务说明](docs/core-release.md#通过-stdio-调用样本报告)配置 `adt-reports`，需 Python 3.10+ 和 `mcp==1.28.1` | 先用 `adt_list_reports` 列目录，再用 `adt_get` 读报告 |
-| 使用 Ghidra | 复制 [IDE 配置](agent-work/.mcp.json)中的 `ghidra-mcp` 条目，连接 `http://127.0.0.1:8766/sse` | `docker compose ps` 查看握手状态，再用 [ELF 自检](docs/usage.md#验证分析能力)验证反编译结果 |
-
-> 请用 `adt_run_tool` 检查 `{"tool_id":"file_type","sample":"hello.txt"}`，返回 `output`、`exit_code`、`timed_out` 和 `truncated`。
-
-[DSH 配置提示词](docs/usage.md#接入-dsh) · [工具 ID 与输出限制](agent-work/README.md#按用途调用容器工具) · [Ghidra 端口转发](docs/usage.md#连接-ide-和-dsh)
-
-## 离线安装
-
-| 断网后需要什么 | 联网时准备什么 |
+| 赛场上会遇到的问题 | 可以从哪里开始 |
 | --- | --- |
-| Windows 中文报告 | [准备模型目录](windows-qwen4/README.md)和[组装便携客户端](docs/windows-offline-cli.md#组装与复制)，完整复制后分别校验 |
-| Linux 文件报告 | 下载[独立报告镜像及校验值](docs/usage.md#离线安装)，运行时禁网，内含 Python 和 `file` |
-| Linux 工具箱与 Ghidra | [构建并传输完整核心镜像](docs/core-release.md#下载源和代理)，保留 Compose 配置和脚本 |
+| 镜像里有工具，Agent 却找不到或传错参数 | 对照[两份索引](CONTRIBUTING.md#让-agent-选对工具)，补一个可重复核对的输入和预期输出 |
+| 输出被截断，选手难以判断证据是否完整 | 用合成文本复测 32 KiB 边界，核对[客户端显示](CONTRIBUTING.md#复测输出截断)和工具返回值 |
+| 首轮很慢，分不清时间花在模型还是容器 | 记录[从发题到首条有效结果](CONTRIBUTING.md#记录首条结果耗时)的时间，同时核对输出一致性 |
+| Windows 能列工具，Kali 读不到附件 | 给[连接指南](agent-work/README.md)补上双机路径示例和可复现的排查记录 |
 
-[Windows 实测记录](docs/evidence/windows-client-integration-2026-12-19.md)覆盖了真实模型和便携包解压复测。**物理断网后从停止状态启动、全新机器安装仍待验证。** 赛前请在目标机跑一遍[四类材料验收](docs/windows-offline-cli.md#复测)。
+[贡献指南](CONTRIBUTING.md) · [提交问题](https://github.com/doudou0308/agent-docker-tools/issues/new) · [查看进行中的 PR](https://github.com/doudou0308/agent-docker-tools/pulls)
 
 ## 常见问题
 
 | 现象 | 先检查 |
 | --- | --- |
-| Windows 分析退出码为 `3` | 已生成部分报告。查看缺失项，核对附件路径、ZIP 目录或 Kali 状态，换新输出名重试。[退出码表](docs/windows-offline-bundle.md#结果与排查) |
-| 模型自检成功，客户端连不上 | 默认地址是 `http://127.0.0.1:8080/v1`。如果改过端口，请在模型和客户端窗口设置相同的 `QWEN4_PORT`。 |
-| 能列工具，却找不到文件 | 用 Docker 主机的 `samples/` 核对相对路径和大小写。只在 Windows 放了文件时，Kali 容器无法直接读取。 |
-| 容器一直未就绪 | 先看 `docker compose ps` 和 `docker compose logs --tail=100 agent`，再核对[内存与启动超时](docs/usage.md#小内存主机)。 |
+| 工具箱断开或容器一直未就绪 | 运行 `docker compose ps` 和 `docker compose logs --tail=100 agent`，核对[内存和启动超时](docs/usage.md#小内存主机) |
+| 只能看到 12 个 ID | `adt_list_tools` 只列核心索引。确认启动了 CTF 档并重新连接 MCP，再调用 `ctf_list_tools` |
+| 服务健康，仍不能确认反编译可用 | 健康检查验证 REST 和 SSE 握手。另跑 [ELF 自检](docs/usage.md#验证分析能力)核对实际结果 |
+| 比赛结束要停服务 | 核心版运行 `docker compose down`。用过覆盖文件时，保留启动时的 `-f` 参数再执行 `down` |
 
-## 参与共建
+## 离线安装与其他入口
 
-**只装 Python 就能开始。** 想补一个清单测试，可以在仓库根目录运行 `python -m unittest discover -s tests -p test_compare_manifests.py`，再按[首个用例](CONTRIBUTING.md#去重后代表文件改名)补一个断言。
+| 需求 | 环境 | 从此开始 |
+| --- | --- | --- |
+| 赛前备好完整工具箱 | Linux amd64、Docker | [核心镜像传输](docs/core-release.md#下载源和代理) · [核心源码包](docs/usage.md#打包核心版源码) |
+| 用本地模型读题并保存中文报告 | Windows 11 和本地模型 | [模型部署与样例](docs/usage.md#windows-本地模型) · [源码界面与 CLI](docs/windows-offline-cli.md) · [便携客户端](docs/windows-offline-bundle.md) |
+| 核对附件、比较清单 | Python 3.8+ | [单文件与批量检查](docs/usage.md#样本报告与交付) · [离线报告镜像](docs/usage.md#离线安装) |
+| 在 Agent 里浏览已有报告 | Python 3.10+ 和 MCP SDK | [接入 adt-reports](docs/core-release.md#通过-stdio-调用样本报告) |
 
-| 现在的痛点 | 可以提交的第一份改动 |
-| --- | --- |
-| 清单按哈希合并后，代表文件改名容易让人误读差异 | 给[清单比较测试](tests/test_compare_manifests.py)补一个例子，验证同组未改名的文件不会被误报 |
-| 核心版说明打包后会换目录，部分链接只在 ZIP 中有效 | 为[源码与解压目录](CONTRIBUTING.md#检查两种目录下的文档链接)补链接检查，确保两边都能打开使用说明 |
-| Windows 与 Kali 两端都可能有 `samples/`，工具能连上却读不到文件 | 给[连接指南](agent-work/README.md)补一个双机目录示例，用同一文本核对两侧摘要 |
-| 界面接口有自动测试，复制和下载仍缺浏览器实测 | 用便携样例复测复制、下载、退出，记录浏览器版本并核对下载内容 |
-| 真实断网冷启动缺少可复现记录 | 按[复测表](docs/windows-offline-cli.md#复测)跑四类材料，分开记录冷启动和热请求 |
+[命令与配置速查](docs/usage.md) · [Windows 实测记录](docs/evidence/windows-client-integration-2026-12-19.md) · [环境变量](.env.example) · [第三方许可](docker/licenses/ctf/README.md) · [依赖版本](docker/pins/README.md)
 
-[贡献指南](CONTRIBUTING.md)包含首个测试用例、源码与测试对照、复现记录和 PR 示例。也可以先[提交问题](https://github.com/doudou0308/agent-docker-tools/issues/new)，请用合成样例替换私人附件。
-
-## 文档索引
-
-- **文件工作流**　[筛选与去重](docs/usage.md#批量筛选与去重) · [清单比较](docs/usage.md#比较两次样本清单) · [离线打包与还原](docs/usage.md#离线交付和还原样本)
-- **镜像选型**　[五档对照与体积](docs/usage.md#五档对照) · [CTF Profile](docs/ctf-profile.md) · [工具清单](docs/ctf-tools-inventory.md)
-- **部署维护**　[命令与配置速查](docs/usage.md) · [环境变量](.env.example) · [核心源码包](docs/usage.md#打包核心版源码) · [DSH 复测](docs/dsh-static-benchmark.md)
-
-项目源码按 [MIT](LICENSE) 授权。镜像依赖的许可与版本见[核心版声明](docs/core-release.md#许可证和依赖来源)、[第三方许可清单](docker/licenses/ctf/README.md)和[固定资产与依赖](docker/pins/README.md)。
+项目源码按 [MIT](LICENSE) 授权。

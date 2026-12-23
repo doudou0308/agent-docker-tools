@@ -1,6 +1,6 @@
 # 参与 agent-docker-tools
 
-想改进使用说明、补测试或提供一台不同配置机器的实测结果，都可以从这里开始。[返回首页](README.md) · [已有 Issue](https://github.com/doudou0308/agent-docker-tools/issues) · [进行中的 PR](https://github.com/doudou0308/agent-docker-tools/pulls)
+第一次贡献可以从让 Agent 选对工具、看懂截断提示，或测出第一条有效结果要等多久开始。[返回首页](README.md) · [已有 Issue](https://github.com/doudou0308/agent-docker-tools/issues) · [进行中的 PR](https://github.com/doudou0308/agent-docker-tools/pulls)
 
 ## 第一次贡献
 
@@ -12,11 +12,38 @@
 ```sh
 git clone https://github.com/YOUR_NAME/agent-docker-tools.git
 cd agent-docker-tools
-git switch -c maintenance/manifest-rename-test
-python -m unittest discover -s tests -p test_compare_manifests.py
+git switch -c maintenance/tool-input-test
+python -m unittest discover -s tests -p test_adt_tools.py
 ```
 
-3. 参考下面的例子，先看现有行为，再补测试。修改后重跑同一命令，确认看到 `OK`。文档改动可以直接从空目录按示例操作，记录哪一步和预期不符。
+3. 参考下面的例子，先看现有行为，再补测试。修改后重跑同一命令，确认看到 `OK`。没有 Linux 环境或 MCP SDK 时部分测试会跳过。文档改动可以直接从空目录按示例操作，记录哪一步和预期不符。
+
+### 让 Agent 选对工具
+
+[核心索引](docker/adt_tools.py)里的 `purpose` 和 `input` 会直接影响 Agent 选哪个工具、传什么参数。先在仓库根目录用 `python docker/adt_tools.py list` 看 JSON。这个命令列出当前环境的索引，容器内的实际可用性要在 Docker 主机上用 `docker compose exec -T agent adt-tools list` 确认。
+
+一个适合入门的改动是补上输入类型检查。在 [test_adt_tools.py](tests/test_adt_tools.py) 中参考 `test_cli_list_preserves_localized_text_with_ascii_stdout`，按 `id` 找到 `file_type` 和 `ghidra_port`，分别断言 `input` 为 `sample` 和 `none`。这样即使工具顺序变化，也能验证 Agent 收到的参数提示。不要把本机的 `available` 值固定到跨平台测试中。
+
+有 Docker 时，再用[首页的图片样例](README.md#让-agent-分析第一个附件)核对实际调用。核心的 `adt_run_tool` 接受 `sample`，而 [CTF 扩展](docker/ctf/ctf_tools.py)的同步入口 `ctf_run_tool` 使用 `args`。现有的[核心容器测试](tests/toolbox_smoke.py)和 [CTF 图片测试](scripts/ctf_smoke.py)可以作为参考。
+
+### 复测输出截断
+
+[DAS6月-xuans 案例](README.md#实战案例)中，`strings` 返回 `exit_code: 0` 和 `truncated: true`。只看退出码会把一段预览误当成全部结果。可以从 [test_output_limit_timeout_and_tool_error](tests/test_adt_tools.py) 入手，用合成文本对比刚好 32 KiB 和多一个字节的输出，分别记录 `exit_code`、`truncated` 和 `timed_out`。在客户端再核对是否能看见截断提示。涉及 Linux 子进程限制的测试要在 Linux 上跑。
+
+### 记录首条结果耗时
+
+同一份公开样例、同一版本的模型和镜像，分别跑原配置与改动后的配置。先确认两轮的文件摘要和识别结果一致，再比较速度。可以用下面的表格附在 PR 中。
+
+| 指标 | 起止点或记录方式 |
+| --- | --- |
+| 首条有效结果 | 从用户发题到第一个能回答问题的工具成功返回，不把列工具算作文件识别 |
+| 工具往返 | 从该次 MCP 调用发出到收到返回值，同时记录错误、超时和截断 |
+| 完整回复 | 从发题到 Agent 给出可核对的回答，注明重试和人工追加消息 |
+| 运行条件 | 写明模型是否已加载、容器是否已启动、可见工具数、首轮输入 tokens 和缓存命中情况 |
+
+建议重复几轮并列出各轮结果。把[模型首轮读取耗时](docs/dsh-static-benchmark.md#首轮测量)和工具往返时间分开，避免把某个阶段的改善当成整题耗时的变化。
+
+## 其他入门任务
 
 ### 去重后代表文件改名
 
@@ -75,8 +102,8 @@ python -m unittest discover -s windows-qwen4
 
 [报告问题](https://github.com/doudou0308/agent-docker-tools/issues/new)时，请附上系统和版本、最小样例的生成方法、执行命令、期望结果、实际输出及退出码。样本名、日志和报告可能包含私人信息，请先脱敏。不要上传真实比赛附件、模型权重、密钥或本机配置。
 
-一个 PR 集中处理一个问题。分支名按内容使用 `docs/`、`fix/`、`feature/` 或 `maintenance/` 等前缀。推送前检查 `git status --short`、`git diff --check` 和拟提交的差异，确认只包含相关文件。向上游 `master` 发起 PR 时，写清用户遇到的情况、改动、实际运行的命令和跳过的检查。以下是清单测试的描述示例。
+一个 PR 集中处理一个问题。分支名按内容使用 `docs/`、`fix/`、`feature/` 或 `maintenance/` 等前缀。推送前检查 `git status --short`、`git diff --check` 和拟提交的差异，确认只包含相关文件。向上游 `master` 发起 PR 时，写清用户遇到的情况、改动、实际运行的命令和跳过的检查。以下是工具索引测试的描述示例。
 
-> **覆盖去重清单中代表文件改名的情况**
+> **验证核心工具索引是否正确声明样本参数**
 >
-> 把 `a.txt` 改为 `z.txt` 后，`b.txt` 成为代表。新增用例核对新增、移除和变化三组结果，避免将未改动的 `b.txt` 算成变化。
+> `file_type` 需要附件，`ghidra_port` 无需附件。新增测试按工具 ID 核对两种输入类型，防止客户端收到错误的参数提示。
