@@ -1,0 +1,314 @@
+# 命令与配置速查
+
+[返回首页](../README.md) · [样本清单](#样本报告与交付) · [离线镜像](#离线安装) · [IDE 和 DSH](#连接-ide-和-dsh) · [五档对照](#五档对照) · [资源与调试](#主机配置与调试)
+
+以下示例使用 Linux shell，除非另有说明，都在仓库根目录执行。Windows 初读客户端请看[源码用法](windows-offline-cli.md)和[便携版](windows-offline-bundle.md)。
+
+## 准备示例文件
+
+尚未创建 `samples/hello.txt` 时运行。`set -C` 防止覆盖已有的普通文件。若已用首页的示例创建过同一文件，可直接跳到下一节。
+
+~~~sh
+mkdir -p samples ctf-solutions
+(set -C; printf 'hello from agent-docker-tools\n' > samples/hello.txt)
+python3 scripts/sample_info.py samples/hello.txt
+~~~
+
+只需文件名、大小和 SHA-256 时，以上命令只依赖 Python 3。下面的 MIME 识别和 Markdown 格式还需要系统命令 `file`。
+
+## 样本报告与交付
+
+以下命令在宿主机运行，省略 `--output` 时结果写到标准输出。`--output` 可替换已有报告，请为需要保留的结果选用新文件名。
+
+### 生成单文件报告
+
+~~~sh
+python3 scripts/sample_info.py --identify --output ctf-solutions/hello.json samples/hello.txt
+python3 scripts/sample_info.py --format markdown --output ctf-solutions/hello.md samples/hello.txt
+~~~
+
+`--identify` 和 Markdown 报告会调用系统的 `file` 识别 MIME 类型，并记录可识别的 ELF 架构。脚本只读取样本字节。未知类型通常显示为 `application/octet-stream`，Markdown 中未知架构显示为 `Unknown`。
+
+需要 ELF 的位数、字节序或原始机器编号时，可加 `--elf-details`，也可和 `--batch` 一起用。JSON 报告中的细节写在 `elf` 字段里，可以单独使用这项功能，无需安装 `file`。
+
+<details>
+<summary>核对示例文本的 SHA-256</summary>
+
+单文件报告支持用 `--expect-sha256` 核对已有的 SHA-256。下例校验本页开头创建的文本文件。校验其他文件时请使用对应的已知摘要。匹配时退出码为 0，摘要不匹配时仍输出实测报告，并在标准错误中给出差异，退出码为 1。使用当前源码构建的离线镜像也支持摘要核对和筛选选项。
+
+~~~sh
+python3 scripts/sample_info.py --expect-sha256 f0e4a637f12c6ebd053ec6630409bab54f5409e1a634905c1efe3645aab9f808 samples/hello.txt
+~~~
+
+</details>
+
+### 批量筛选与去重
+
+用 `--batch` 检查一个目录，按文件名排序输出 JSON Lines 清单。子目录和符号链接会跳过。遇到无法读取的条目时，清单保留该条目的 `error` 和其他文件的报告，命令返回 1。通过 `--output` 写文件时，输出位置应在样本目录外。
+
+~~~sh
+python3 scripts/sample_info.py --batch --identify --output ctf-solutions/samples.jsonl samples
+~~~
+
+加上 `--unique` 可按 SHA-256 合并重复文件。每组以排序后的第一个成功读取的文件为代表，其他文件名列在 `duplicates` 中。每个文件仍会计算哈希。与 `--identify` 一起使用时，同一哈希复用已成功的 MIME 检测结果。读取失败的文件仍保留各自的错误记录。离线容器同样接受 `--batch --unique`。
+
+批量检查时可以按文件名筛选。重复使用 `--include` 可匹配多个模式，`--exclude` 优先排除命中的文件。模式区分大小写，仅匹配顶层文件名。用引号包住模式，避免 shell 提前展开。筛选发生在读取文件和按哈希去重之前，未匹配到文件时输出空清单。
+
+~~~sh
+python3 scripts/sample_info.py --batch --include '*.json' --include '*.txt' --exclude 'draft-*' samples
+~~~
+
+<details>
+<summary>查看 PowerShell 筛选与去重示例</summary>
+
+按文件名筛选样本，再按 SHA-256 合并内容相同的文件。重复文件名列在 `duplicates` 中。
+
+![批量清单筛选文本样本、排除草稿，并将同内容文件列入 duplicates](screenshots/batch-filter.png)
+
+</details>
+
+### 比较两次样本清单
+
+先记录当前目录，再在更新样本后记录第二份清单。两次应使用相同的筛选条件。比较时只需两份清单，普通清单和 `--unique` 去重清单可以混用。
+
+~~~sh
+python3 scripts/sample_info.py --batch --output ctf-solutions/before.jsonl samples
+# 样本更新后再运行以下两行
+python3 scripts/sample_info.py --batch --output ctf-solutions/after.jsonl samples
+python3 scripts/compare_manifests.py ctf-solutions/before.jsonl ctf-solutions/after.jsonl --output ctf-solutions/changes.json
+~~~
+
+JSON 中的 `added` 和 `removed` 列出文件名，`changed` 列出同名文件变更前后的摘要。重命名会显示为一次移除和一次新增。默认比较成功返回 0，加上 `--check` 后有差异返回 1。清单含错误记录、文件名重复或输入无效时返回 2，并保留原有输出文件。
+
+<details>
+<summary>查看 PowerShell 清单比较示例</summary>
+
+比较两份 JSON Lines 清单，列出新增、移除和内容变化的文件。内容变化会显示前后两个摘要。
+
+![样本清单比较结果，显示新增 notes.txt、移除 hello-copy.txt 以及 hello.txt 的摘要变化](screenshots/manifest-comparison.png)
+
+</details>
+
+### 离线交付和还原样本
+
+发送方把目录中的常规文件、子目录和空目录打成 ZIP，并记录命令输出的一行 SHA-256。通过可信渠道将摘要交给接收方。打包期间应暂停对源目录的写入。
+
+~~~sh
+python3 scripts/sample_bundle.py pack samples samples.zip
+~~~
+
+接收方在 shell 中用 `export EXPECTED_SHA256=收到的64位十六进制摘要` 设置可信摘要。在没有原始目录和 Docker 的机器上即可校验包或还原。还原命令自带校验，目标目录必须尚不存在。
+
+~~~sh
+python3 scripts/sample_bundle.py verify samples.zip --sha256 "$EXPECTED_SHA256"
+python3 scripts/sample_bundle.py restore samples.zip restored-samples --sha256 "$EXPECTED_SHA256"
+~~~
+
+还原保留文件名、目录结构和文件字节。脚本使用无压缩 ZIP，只接收此打包方式支持的条目。权限、时间戳和可执行位不随包迁移。链接、设备文件以及 Windows 和 Linux 之间存在歧义的文件名都会导致命令失败。校验失败或条目损坏时不会发布还原目录。打包时最多需同时存放两份包，还原时需容纳包副本和还原文件。
+
+<details>
+<summary>查看 PowerShell 打包与还原示例</summary>
+
+将样本目录打成 ZIP，用发送方提供的 SHA-256 校验后，还原文件和子目录。
+
+![打包并核验 ZIP 的 SHA-256，随后列出已还原的文件和子目录中的样本](screenshots/bundle-restore.png)
+
+</details>
+
+## 离线安装
+
+### 在断网主机导入 v0.4.0 报告镜像
+
+这份 Linux amd64 镜像用于生成样本报告，内含 Python、`file` 和报告程序。需要 Ghidra 和 MCP 的主机可按[核心镜像传输说明](core-release.md#下载源和代理)导入完整核心镜像。
+
+在联网机器上从 [v0.4.0 发布页](https://github.com/doudou0308/agent-docker-tools/releases/tag/v0.4.0) 下载下方归档及同名 `.sha256` 文件。把两者复制到断网机器的同一目录，在该目录校验并导入。
+
+~~~sh
+archive=agent-docker-tools-offline-v0.4.0-linux-amd64.tar.gz
+sha256sum -c "$archive.sha256" && docker image load -i "$archive"
+~~~
+
+导入后，按[断网主机运行示例](core-release.md#在断网机器导入离线镜像)挂载样本目录，生成批量清单。
+
+### 从源码构建报告镜像
+
+首次构建需要访问基础镜像和 Debian 包源。运行时使用 `network_mode: none`，样本和脚本只读。下例使用本页开头的 `hello.txt`，以 Linux 宿主机用户身份写入报告，命令结束后自动移除容器。
+
+~~~sh
+docker compose -f compose.offline.yml build offline
+docker compose -f compose.offline.yml run --rm -T --user "$(id -u):$(id -g)" offline \
+  --identify --output /reports/hello.json /samples/hello.txt
+cat ctf-solutions/hello.json
+~~~
+
+## 连接 IDE 和 DSH
+
+### 接入 DSH
+
+把下面整段发给能执行终端命令、编辑 DSH 配置的 Agent。Docker 可以在本机，也可以在通过 SSH 连接的 Linux 虚拟机里。
+
+```text
+请帮我把 https://github.com/doudou0308/agent-docker-tools 接入 DSH，直接完成配置并验证。
+1. 找到我的 DSH 配置和 Docker 主机。优先使用已有的仓库副本，缺少时再克隆。如果需要我提供虚拟机地址或 SSH 别名，先问我。
+2. 在 Docker 主机的仓库根目录按 README 的“启动核心容器”一节启动核心服务，等健康检查通过。
+3. 参考 agent-work/dsh-registration.yml，把 adt-toolbox 条目合并到 DSH 当前使用的 cordis.patch.yml，保留已有配置，避免重复注册。
+   如果 DSH 和 Docker 分属两台机器，按 agent-work/README.md 的 SSH 示例配置。让 DSH 加载配置。如果需要我手动重开会话，请告诉我。
+4. 在 Docker 主机的 samples/ 下新建一个未占用文件名的 ASCII 文本。通过 DSH 调用 adt_list_tools，再用 adt_run_tool 的 file_type 检查这个文件。
+   请把实际识别结果、退出码和以后放题目附件的目录发给我。如果哪一步没通，告诉我卡在哪一步。
+```
+
+**怎样确认连通？** Agent 应能列出 12 个核心工具 ID，并从测试文件得到 `ASCII text` 和 `exit_code: 0`。
+
+**怎样分析自己的附件？** 把附件放进 Agent 返回的 `samples/` 目录。假设文件名为 `challenge.bin`，可以这样提问。
+
+> 请用 adt-toolbox 看一下 `challenge.bin` 是什么文件，算出 SHA-256。如果是 ELF，再告诉我它的架构和字节序，并指出你依据的输出。
+
+[DSH 子 Agent 静态附件复测](dsh-static-benchmark.md)记录了 Windows + Kali 组合中，缩小工具范围前后的首轮输入量、延迟和工具核对结果。
+
+### 直接调用容器工具
+
+从 [DSH 注册示例](../agent-work/dsh-registration.yml) 加载 `adt-toolbox`。Agent 调用 `adt_list_tools` 查用途，再用 `adt_run_tool` 指定工具 ID 和样本相对路径，直接取得原生命令输出。例如，`{"tool_id":"elf_header","sample":"demo.elf"}` 会调用容器里的 `readelf`。工具索引、返回字段及 Windows 连接 Kali 的配置见 [Agent 工作区说明](../agent-work/README.md#按用途调用容器工具)。
+
+`adt_run_tool` 的结构化结果包含合并后的标准输出和错误输出（`output`）、退出码（`exit_code`）、超时（`timed_out`）和截断状态（`truncated`）。单次调用限时 15 秒，输出预览最多 32 KiB。样本路径以 Docker 宿主机的 `samples/` 为起点。
+
+### GhidraMCP（SSE）
+
+工具箱里的 `ghidra_port` 检查容器内 TCP 8766 是否在监听。要确认 MCP 可以完成握手，查看 `docker compose ps` 的健康状态。要检查反编译能力，执行本文的 [ELF 自检](#验证分析能力)。
+
+把 [工作区 MCP 配置](../agent-work/.mcp.json) 加载到支持 MCP 的 IDE。GhidraMCP 连接指向 Docker 宿主机的 `http://127.0.0.1:8766/sse`。容器内的 Ghidra REST 使用 `127.0.0.1:8089`。Chrome DevTools 连接由 IDE 在宿主机通过 `npx` 启动，使用独立的无头浏览器会话。
+
+如果 Docker 在另一台机器或虚拟机上运行，把 `user@docker-host` 换成实际的 SSH 登录地址，在 IDE 所在机器打开本地转发，并在使用 MCP 时保持该会话。
+
+~~~sh
+ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
+~~~
+
+使用 IDE 时，可以同时打开 [工作区说明](../agent-work/README.md) 和独立维护的 [ctf-wiki](https://github.com/doudou0308/ctf-wiki)。
+
+### 样本报告 MCP（stdio）
+
+在运行 DSH 或其他 MCP 客户端的机器上，使用 Python 3.10 或更新版本创建虚拟环境并安装 `mcp==1.28.1`。将虚拟环境 Python 的绝对路径设为启动命令，将 `scripts/report_mcp.py` 的绝对路径设为第一个参数。DSH 用户可将示例条目加入 `cordis.patch.yml` 的 `insert` 列表，并替换示例中的两个路径。[DSH 注册示例](../agent-work/dsh-registration.yml)
+
+| 工具 | 返回内容 |
+| --- | --- |
+| `adt_identify` | `samples/` 中指定文件的大小和 SHA-256。设置 `identify=true` 时，使用本机 `file` 添加 MIME 类型，并报告可识别的 ELF 架构。 |
+| `adt_list_reports` | 按名称列出报告目录顶层的可见文本报告，每页最多 100 项。 |
+| `adt_get` | 读取 `ctf-solutions/` 中指定文本报告，每次最多 32 KiB。传入 `offset_bytes=0` 开始分页。 |
+| `adt_status` | MCP 所在机器上的 Docker 容器状态及健康摘要。本机 Docker 不可用时返回结构化错误。 |
+| `adt_capabilities` | 报告预览上限，以及本机是否安装了 Docker CLI 和 `file`。 |
+
+如果报告按案件存放，可以用 `adt_list_reports(directory="case-a")` 查看该目录的文件，并把返回的 `case-a/result.md` 直接传给 `adt_get`。如果需要翻页，同时传入当前的 `directory` 和上一页最后一个路径 `after`。
+
+如果 DSH 跑在 Windows、Docker 跑在 Kali 虚拟机上，SSH 隧道用于 GhidraMCP 的 SSE 连接。运行在 Windows 的 `adt-reports` 读取 Windows 上的样本与报告，通过 SSH 启动的 `adt-toolbox` 读取 Kali 上的样本。容器状态应在 Kali 上查询。目录覆盖和 JSONL 审计参数见[核心版说明](core-release.md#通过-stdio-调用样本报告)。
+
+## 五档对照
+
+首次使用建议选 `core`。需要检查固件、图片或 Android 字节码时，再看 [CTF 默认分析档](ctf-profile.md#启用默认分析档)。后三行分别是基于 `default` 单独增加一层的测量值。
+
+| 档位 | 工具 ID 数 | Kali VM 解压体积（字节） | CI 压缩体积（字节） |
+| --- | ---: | ---: | ---: |
+| core | 12 | 1,566,875,237 | 878,044,948 |
+| default | 19 | 3,955,128,755 | 1,664,050,758 |
+| r2 | 19 | 3,999,966,797 | 1,676,700,893 |
+| offensive | 33 | 4,953,589,120 | 2,046,143,264 |
+| dev | 19 | 4,791,739,097 | 1,910,217,288 |
+
+工具 ID 数合计核心索引和 CTF 索引，纯 CLI 工具不计入。`adt-tools list` 始终只列核心索引。比较体积请使用同一列。[层数与测量来源](ctf-profile.md#v4-五档体积) · [工具与版本](ctf-tools-inventory.md)
+
+核心服务默认只加入内部网络。安装内容由构建参数决定，改变运行时的环境变量不会向已有镜像安装工具。选装层与网络设置相互独立，默认保持 `ADT_CTF_NET=off`。配置见 [Compose 覆盖文件](../compose.ctf.yml) 与 [CTF Profile](ctf-profile.md)。
+
+<details>
+<summary>查看 12 个核心工具 ID 和底层命令</summary>
+
+| 需求 | 工具 ID | 容器命令 |
+| --- | --- | --- |
+| 文件格式、SHA-256 | `file_type`、`sha256` | `file`、`sha256sum` |
+| 前 256 字节、可打印字符串及偏移 | `hex_header`、`strings` | `xxd`、`strings` |
+| ELF 架构、节布局、构建标识 | `elf_header`、`elf_sections`、`elf_notes` | `readelf` |
+| ELF 装载段、声明的共享库 | `elf_segments`、`elf_dynamic` | `readelf` |
+| 归档成员、JSON 顶层结构 | `archive_list`、`json_shape` | `bsdtar`、`jq` |
+| 容器自身的 GhidraMCP 端口是否在监听 | `ghidra_port` | `nmap` 检查 `127.0.0.1:8766` |
+
+</details>
+
+## 主机配置与调试
+
+### 小内存主机
+
+约 2 GiB 内存的 Linux 主机可以将以下配置加入 `.env`，从小样本开始。可在联网的 Linux amd64 机器上提前构建镜像，再导入目标主机。
+
+~~~dotenv
+ADT_GHIDRA_MEM=768m
+ADT_MEM_LIMIT=1500m
+~~~
+
+分析较大样本时，可从 4 GiB 主机、`ADT_GHIDRA_MEM=2g` 和 `ADT_MEM_LIMIT=3g` 开始调优。容器内存上限还需给 JVM 非堆内存和 MCP 进程留出空间。
+
+### 配置下载源、代理和资源上限
+
+需要时在仓库根目录的 `.env` 中配置以下变量。代理用于镜像构建。
+
+| 变量 | 用途 |
+| --- | --- |
+| `ADT_BUILD_HTTP_PROXY`、`ADT_BUILD_HTTPS_PROXY` | 镜像构建时使用的代理 |
+| `ADT_PIP_INDEX_URL` | 构建时使用的 Python 软件源，默认为官方 PyPI |
+| `ADT_GHIDRA_MEM` | Java 最大堆，默认 `768m`，也接受 `2g` 等值 |
+| `ADT_GHIDRA_DOWNLOAD_URL`、`ADT_GHIDRA_MCP_DOWNLOAD_BASE` | 可选的 Ghidra ZIP URL 与 GhidraMCP 7.0.0 发布目录 URL |
+| `ADT_READY_TIMEOUT` | Ghidra REST 和 MCP SSE 共用的启动预算，默认 180 秒 |
+| `ADT_MEM_LIMIT`、`ADT_CPUS`、`ADT_PIDS_LIMIT` | 核心容器上限，默认为 8 GiB、4 个 CPU、512 个进程 |
+
+代理变量可设为空。Python 软件源为空时使用官方 PyPI。
+
+`--wait-timeout` 还要给转发服务留出启动时间。例如使用 [.env.example](../.env.example) 中的 `ADT_READY_TIMEOUT=420` 时，可将 `--wait-timeout` 调至 `480`。
+
+GitHub 直连受限时，可以使用能提供对应原始发行文件的可信内部镜像或转发服务。默认使用官方 URL，构建始终核对 Dockerfile 固定的 SHA-256。镜像配置与整镜像传输步骤见[核心版下载说明](core-release.md#下载源和代理)。
+
+### 以非 root 用户运行
+
+在 Linux 上，先创建 `ctf-solutions/` 并让当前用户可写。使用当前非零 UID 和 GID，使新报告归当前用户所有。样本和脚本还需要允许该用户读取。
+
+~~~sh
+mkdir -p ctf-solutions
+export ADT_UID="$(id -u)" ADT_GID="$(id -g)"
+export COMPOSE_FILE=docker-compose.yml:compose.hardened.yml
+docker compose up --build --wait --wait-timeout 240
+docker compose exec -T agent file /root/challenges/hello.txt
+~~~
+
+启用后，`exec` 默认以指定用户执行，工作目录仍是 `/root`。只读根文件系统只允许持久写入 `/root/ctf-solutions`，临时文件和会话数据写入容器停止时清空的 `/tmp`。需要带入样本时直接放到宿主机 `samples/`。需要写入临时文件时用 `docker compose exec -T agent sh -c 'cat > /tmp/input.bin' < input.bin`，使文件归容器运行用户所有。`rexec.py cp_to` 的 `/root` 默认目标在此模式下只读。需要原有 root 写入行为或 `SYS_PTRACE` 时，取消 `COMPOSE_FILE` 并用对应配置重新创建容器。
+
+### 附加调试器与调用宿主机脚本
+
+需要将调试器附加到核心容器进程时，单独加载调试覆盖文件以增加 `SYS_PTRACE`。
+
+~~~sh
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240
+~~~
+
+宿主机上导入 `scripts.rexec` 后，`sh(command)` 返回合并后的文本。用 `run(command)` 可分别读取 `stdout`、`stderr` 和 `returncode`。每个输出流预览最多保留 32 KiB 的输入字节。超出时 `truncated` 为 `True`，`output_files` 提供宿主机临时日志路径，CLI 也会打印路径。用完日志后可删除对应文件。
+
+执行超时由容器内计时，对普通命令及其后台子进程所在的进程组发送 TERM，再对剩余进程发送 KILL。主动创建独立会话的进程超出这项回收保证。超时时 `run()` 抛出 `subprocess.TimeoutExpired`，CLI 返回 124。
+
+通过命令行调用 `cp_to` 或 `cp_from` 时，复制失败会向标准错误输出原因并返回非零退出码。Python 接口继续返回文本。
+
+`rexec.py` 支持在宿主机导出 `ADT_CONTAINER`、`ADT_WORK_DIR` 和 `ADT_TIMEOUT`。默认容器名为 `agent-docker-tools`，工作目录和 `cp_to` 的默认目标均为 `/root`。执行超时默认 300 秒，复制默认 30 秒。设置 `ADT_TIMEOUT` 会同时覆盖两者，Python 的 `run(..., timeout=...)` 可按次指定。
+
+### 验证分析能力
+
+核心镜像构建完成后，可以用一次性容器执行自检。它生成一个最小 x86-64 ELF，用 Ghidra 导入、打开并分析，然后验证 `main` 的反编译结果返回 `42`。约 2 GiB 内存的主机可先执行 `docker compose stop`，为自检的 JVM 腾出内存。
+
+~~~sh
+docker compose run --rm --no-deps -T --entrypoint python3 agent /root/scripts/analysis_smoke.py
+~~~
+
+成功时脚本打印 `Ghidra analysis smoke test passed.`。
+
+### 打包核心版源码
+
+从仓库根目录运行 `python3 scripts/package_core.py dist/agent-docker-tools-core.zip`，生成核心版源码 ZIP 和校验值。解压后可在包内使用 `docker compose`。归档中的 `compose.yml` 与 `docker-compose.yml` 内容一致，用于兼容旧命令。若 Compose 提示找到两份配置，可用 `-f docker-compose.yml` 明确选择。
+
+校验下载的源码包时，把 `CORE_ZIP` 设为实际 ZIP 路径，把 `EXPECTED_SHA256` 设为同批发布的校验值，在仓库根目录执行以下命令。校验失败时命令返回非零退出码。
+
+~~~sh
+python3 scripts/package_core.py "$CORE_ZIP" --verify "$EXPECTED_SHA256"
+~~~
