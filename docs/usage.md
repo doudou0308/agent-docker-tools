@@ -78,7 +78,17 @@ python3 scripts/sample_info.py --batch --output ctf-solutions/after.jsonl sample
 python3 scripts/compare_manifests.py ctf-solutions/before.jsonl ctf-solutions/after.jsonl --output ctf-solutions/changes.json
 ~~~
 
-JSON 中的 `added` 和 `removed` 列出文件名，`changed` 列出同名文件变更前后的摘要。重命名会显示为一次移除和一次新增。默认比较成功返回 0，加上 `--check` 后有差异返回 1。清单含错误记录、文件名重复或输入无效时返回 2，并保留原有输出文件。
+JSON 中的 `added` 和 `removed` 列出文件名，`changed` 列出同名文件变更前后的摘要。默认把改名列为一次移除和一次新增。比较成功返回 0，加上 `--check` 后有差异返回 1。清单含错误记录、文件名重复或输入无效时返回 2，并保留原有输出文件。
+
+若需要找出内容相同的改名候选，追加 `--detect-renames`。例如，`a.txt` 和 `b.txt` 内容相同，将 `a.txt` 改为 `z.txt` 后，即使两次都用 `--unique`，比较时也会先匹配仍在原位的 `b.txt`。
+
+~~~sh
+python3 scripts/compare_manifests.py ctf-solutions/before.jsonl ctf-solutions/after.jsonl --detect-renames
+~~~
+
+此时 JSON 多出按旧文件名排序的 `renamed` 数组。每项包含旧名 `from`、新名 `to` 和共同的 `sha256`。上例只列出 `a.txt` 到 `z.txt`，这两个名字不再计入 `removed` 和 `added`。即使只有改名，`--check` 也会返回 1。
+
+同一摘要必须在移除和新增的文件中各出现一次。若有多个候选，所有相关文件仍分列在移除和新增列表中。同名文件改了内容仍归入 `changed`。两份清单只能证明内容相同，无法区分改名和删除后重新复制。
 
 <details>
 <summary>查看 PowerShell 清单比较示例</summary>
