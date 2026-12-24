@@ -49,16 +49,42 @@ def read_manifest(path):
     return entries
 
 
-def compare(before, after):
-    return {
-        "added": sorted(after.keys() - before.keys()),
-        "removed": sorted(before.keys() - after.keys()),
+def _unique_names_by_digest(entries, names):
+    """Keep a name only when the digest has exactly one candidate on this side."""
+    by_digest = {}
+    for name in names:
+        digest = entries[name]
+        by_digest[digest] = None if digest in by_digest else name
+    return by_digest
+
+
+def compare(before, after, *, detect_renames=False):
+    added = after.keys() - before.keys()
+    removed = before.keys() - after.keys()
+    renamed = []
+    if detect_renames:
+        # Names present in both manifests take precedence, even if their content changed.
+        sources = _unique_names_by_digest(before, removed)
+        targets = _unique_names_by_digest(after, added)
+        for digest, source in sources.items():
+            target = targets.get(digest)
+            if source is not None and target is not None:
+                removed.remove(source)
+                added.remove(target)
+                renamed.append({"from": source, "to": target, "sha256": digest})
+
+    changes = {
+        "added": sorted(added),
+        "removed": sorted(removed),
         "changed": [
             {"name": name, "before": before[name], "after": after[name]}
             for name in sorted(before.keys() & after.keys())
             if before[name] != after[name]
         ],
     }
+    if detect_renames:
+        changes["renamed"] = sorted(renamed, key=lambda pair: pair["from"])
+    return changes
 
 
 if __name__ == "__main__":
@@ -67,12 +93,15 @@ if __name__ == "__main__":
     parser.add_argument("after", type=Path)
     parser.add_argument("--output", type=Path, help="write JSON to a file instead of stdout")
     parser.add_argument("--check", action="store_true", help="return 1 if the manifests differ")
+    parser.add_argument("--detect-renames", action="store_true",
+                        help="report unique SHA-256 matches between removed and added files as possible renames")
     args = parser.parse_args()
     try:
         if args.output is not None:
             for source in (args.before, args.after):
                 ensure_distinct_output(args.output, source)
-        changes = compare(read_manifest(args.before), read_manifest(args.after))
+        changes = compare(read_manifest(args.before), read_manifest(args.after),
+                          detect_renames=args.detect_renames)
         write_report(args.output, (json.dumps(changes, indent=2),))
     except (OSError, ValueError) as error:
         parser.exit(2, f"{error}\n")

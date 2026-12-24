@@ -45,7 +45,7 @@ python -m unittest discover -s tests -p test_adt_tools.py
 
 ## 其他入门任务
 
-### 去重后代表文件改名
+### 验证去重后的改名候选
 
 [批量清单](docs/usage.md#批量筛选与去重)会把内容相同的文件合成一行。按文件名排序，排在最前面的文件占用 `name` 字段，其余名字在 `duplicates` 中。如果第一个文件改名，另一份没动过的文件可能变成新的代表。
 
@@ -54,13 +54,13 @@ python -m unittest discover -s tests -p test_adt_tools.py
 | 改名前 | `a.txt`、`b.txt` | `a.txt` | `["b.txt"]` |
 | `a.txt` 改名为 `z.txt` 后 | `b.txt`、`z.txt` | `b.txt` | `["z.txt"]` |
 
-在 [test_compare_manifests.py](tests/test_compare_manifests.py) 的 `ManifestComparisonTests` 中，参考 `test_compares_real_grouped_and_ungrouped_snapshots` 创建临时目录。两次都用 `--batch --unique` 写清单，再调用 `self.compare("--check")`。预期退出码是 `1`，对照下面的 JSON 核对输出。
+[清单比较测试](tests/test_compare_manifests.py)中的 `test_renaming_a_group_representative_keeps_the_other_copy_unchanged` 用 `--batch --unique` 写出两份清单。`self.compare("--check")` 返回 `1`，默认输出如下。
 
 ```json
 {"added": ["z.txt"], "removed": ["a.txt"], "changed": []}
 ```
 
-`b.txt` 只是从重复项变为代表，内容和名字都没变。如果出现误报，检查 [read_manifest](scripts/compare_manifests.py) 是否把每个重复文件名都映射到了同一个摘要。
+加上 [`--detect-renames`](docs/usage.md#比较两次样本清单) 后，只有 `a.txt` 到 `z.txt` 进入 `renamed`。`b.txt` 只是从重复项变为代表，内容和名字都没变。可以尝试把其中一份换成普通清单，或者颠倒两份清单的比较顺序，核对改名方向和退出码。
 
 ### 检查两种目录下的文档链接
 
