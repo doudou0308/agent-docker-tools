@@ -5,10 +5,26 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from scripts.benchmark_offline import main, process_stream
+from scripts.benchmark_offline import MAX_RESPONSE_BYTES, main, measure, process_stream
 
 
 class StreamTimingTests(unittest.TestCase):
+    @patch("scripts.benchmark_offline.HTTPConnection")
+    def test_vram_failure_before_stream_start_is_bounded_and_actionable(self, http):
+        response = http.return_value.getresponse.return_value
+        response.status = 503
+        message = "0 MiB of VRAM free, the model needs 6144 (min_free_vram_mib)"
+        response.read.return_value = json.dumps({"error": {"message": message}}).encode()
+        with self.assertRaisesRegex(ValueError, r"HTTP 503.*显存.*0 MiB.*6144 MiB.*6144 MiB"):
+            measure()
+        response.read.assert_called_once_with(MAX_RESPONSE_BYTES + 1)
+        http.return_value.close.assert_called_once()
+
+        response.read.return_value = response.read.return_value.ljust(MAX_RESPONSE_BYTES + 1)
+        with self.assertRaisesRegex(ValueError, "HTTP 503") as failure:
+            measure()
+        self.assertNotIn("显存", str(failure.exception))
+
     def test_only_visible_text_counts(self):
         stream = BytesIO(
             b': keep-alive\n\ndata: {"choices":[{"delta":{"role":"assistant"}}]}\n'
