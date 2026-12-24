@@ -16,6 +16,37 @@ from scripts.sample_info import inspect_sample, write_report
 
 
 class OfflineEvidenceTests(unittest.TestCase):
+    def test_vram_shortage_reports_the_server_threshold_without_retrying(self):
+        message = ("the GPU is in use by another program: 1853 MiB of VRAM free, the model needs "
+                   "4200 (min_free_vram_mib) - it stays unloaded until that is free")
+        with mock.patch("scripts.analyze_offline.HTTPConnection") as http:
+            response = http.return_value.getresponse.return_value
+            response.status = 503
+            response.read.return_value = json.dumps({"error": {"message": message}}).encode()
+            with self.assertRaisesRegex(RuntimeError, r"HTTP 503.*显存.*1853 MiB.*4200 MiB.*2347 MiB"):
+                analyze({})
+            http.assert_called_once()
+            http.return_value.close.assert_called_once()
+
+    def test_other_service_errors_do_not_assume_a_vram_shortage_or_echo_the_body(self):
+        detail = "5000 MiB of VRAM free, the model needs 4200 (min_free_vram_mib)"
+        for status, data in (
+            (503, b"not json"), (503, b'{"error":{"message":[]}}'),
+            (503, b'{"error":{"message":"private detail"}}'),
+            (503, json.dumps({"error": {"message": detail}}).encode()),
+            (503, json.dumps({"error": {"message": detail.replace("5000", "5000.5")}}).encode()),
+            (503, b'{"error":{"message":"first","message":"1 MiB of VRAM free, the model needs 2 (min_free_vram_mib)"}}'),
+            (500, json.dumps({"error": {"message": detail.replace("5000", "0")}}).encode()),
+        ):
+            with self.subTest(data=data), mock.patch("scripts.analyze_offline.HTTPConnection") as http:
+                response = http.return_value.getresponse.return_value
+                response.status = status
+                response.read.return_value = data
+                with self.assertRaisesRegex(RuntimeError, f"HTTP {status}") as failure:
+                    request_json({})
+                self.assertNotIn("显存", str(failure.exception))
+                self.assertNotIn("private detail", str(failure.exception))
+
     def test_structured_output_failure_retries_once_and_validates(self):
         records = {"P1": {"name": "题面", "text": "核对两条记录。"}}
         diagnostic = {}

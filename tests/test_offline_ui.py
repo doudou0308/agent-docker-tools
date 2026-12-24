@@ -131,6 +131,20 @@ class OfflineUiTests(unittest.TestCase):
         self.assertIn("复核不可用", result["report"])
         self.assertIn(hashlib.sha256(b"demo").hexdigest(), result["report"])
 
+    def test_model_memory_shortage_reaches_the_ui_and_allows_a_later_request(self):
+        message = "GPU busy: 1200 MiB of VRAM free, the model needs 4000 (min_free_vram_mib)"
+        payload = {"prompt": "整理题意"}
+        with patch.object(client, "HTTPConnection") as http:
+            response = http.return_value.getresponse.return_value
+            response.status = 503
+            response.read.return_value = json.dumps({"error": {"message": message}}).encode()
+            error = self.request("/api/analyze", payload, status=502)
+            self.assertIn("还差 2800 MiB", error["error"])
+            self.assertNotIn("report", error)
+            http.assert_called_once()
+        with patch.object(client, "run_analysis", return_value="第二次报告"):
+            self.assertEqual(self.request("/api/analyze", payload)["report"], "第二次报告")
+
     def test_invalid_input_and_model_error_release_lock(self):
         with patch.object(client, "run_analysis", side_effect=RuntimeError("模型不可用")) as run:
             self.request("/api/analyze", {"prompt": " "}, status=400)

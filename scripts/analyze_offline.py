@@ -108,6 +108,30 @@ def model_base_url():
     return f"http://127.0.0.1:{port}/v1"
 
 
+def model_http_error(status, data):
+    """Expose only the memory figures from Strata's minimum-free-VRAM diagnostic."""
+    fallback = f"本地推理服务 HTTP {status}，请用 model.cmd check 检查模型 ID 和服务状态。"
+    if status != 503 or len(data) > MAX_RESPONSE_BYTES:
+        return fallback
+    try:
+        message = json.loads(data, object_pairs_hook=unique_fields)["error"]["message"]
+    except (KeyError, TypeError, ValueError, RecursionError):
+        return fallback
+    if not isinstance(message, str):
+        return fallback
+    match = re.search(
+        r"(?<!\S)([0-9]{1,8}) MiB of VRAM free, the model needs ([0-9]{1,8}) \(min_free_vram_mib\)",
+        message,
+    )
+    if not match:
+        return fallback
+    free, required = map(int, match.groups())
+    if free >= required:
+        return fallback
+    return (f"本地推理服务 HTTP 503，显存不足。当前可用 {free} MiB，加载模型至少需要 {required} MiB，"
+            f"还差 {required - free} MiB。请减少其他程序的显存占用后重试。")
+
+
 def request_json(body, *, timeout=120):
     base_url = model_base_url()
     endpoint = urlsplit(base_url)
@@ -128,7 +152,7 @@ def request_json(body, *, timeout=120):
                     failure = None
                 if failure == "structured_output_failed":
                     raise StructuredOutputError("模型生成的 JSON 无效。")
-            raise RuntimeError(f"本地推理服务 HTTP {response.status}，请用 model.cmd check 检查模型 ID 和服务状态。")
+            raise RuntimeError(model_http_error(response.status, data))
         return json.loads(data)
     except SocketTimeout as error:
         raise RuntimeError(f"等待本地推理服务超时（{base_url}，{timeout} 秒）。"

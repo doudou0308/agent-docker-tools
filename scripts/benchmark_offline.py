@@ -16,10 +16,10 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 if __package__:
-    from .analyze_offline import MODEL_ID, MAX_RESPONSE_BYTES, model_base_url
+    from .analyze_offline import MODEL_ID, MAX_RESPONSE_BYTES, model_base_url, model_http_error
     from .sample_info import write_report
 else:
-    from analyze_offline import MODEL_ID, MAX_RESPONSE_BYTES, model_base_url
+    from analyze_offline import MODEL_ID, MAX_RESPONSE_BYTES, model_base_url, model_http_error
     from sample_info import write_report
 
 
@@ -88,7 +88,8 @@ def measure():
         conn.request("POST", url.path + "/chat/completions", body, {"Content-Type": "application/json"})
         response = conn.getresponse()
         if response.status != 200:
-            raise ValueError(f"模型服务 HTTP {response.status}")
+            data = response.read(MAX_RESPONSE_BYTES + 1) if response.status == 503 else b""
+            raise ValueError(model_http_error(response.status, data))
         return process_stream(response, started)
     finally:
         conn.close()
