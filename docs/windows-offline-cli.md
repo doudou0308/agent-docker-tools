@@ -12,7 +12,7 @@ python scripts/analyze_offline.py --problem .\problem.txt --sample .\samples\tra
 python scripts/offline_ui.py --workspace .\samples
 ```
 
-可以省略线索、样本和输出路径。使用 `--sample` 多次追加附件。仅当已准备好本机虚拟机时，才使用 `--kali`。该选项对每个附件单独启动一次禁网容器，通过标准输入核对文件指纹和 MIME。核对失败的附件保留 Windows 侧证据并标记缺失。详见[本机 Kali 复核说明](windows-offline-bundle.md#可选的-kali-复核)。
+可以省略线索、样本和输出路径。使用 `--sample` 多次追加附件。仅当已准备好本机虚拟机时，才使用 `--kali`。该选项通过禁网容器核对文件指纹和 MIME。同次分析中，大小和 SHA-256 相同的附件可复用首次成功的结果，`kali.reused_from` 标出来源编号。核对失败的附件保留 Windows 侧证据并标记缺失。详见[本机 Kali 复核说明](windows-offline-bundle.md#可选的-kali-复核)。
 
 ## 组装与复制
 
@@ -56,5 +56,15 @@ python scripts/benchmark_offline.py --runs 5 --output .\ctf-solutions\benchmark.
 | 题面与缺失附件 | 退出码为 3，已保存的报告标明该附件未能读取。 |
 
 保存基准 JSON 时，同时记录模型服务和量化版本、上下文长度、启动到模型就绪的耗时，以及本轮使用的附件与分析命令。
+
+### 单独复测 Kali 复核
+
+已配置 `kali-docker` 和本机核心镜像时，可在仓库根目录运行下面的测试。它会实际连接虚拟机，只发送自动创建的文本和全零二进制数据，无需模型。默认单元测试不会连接虚拟机。
+
+```powershell
+python -m unittest discover -s tests -p kali_evidence_smoke.py -v
+```
+
+每轮检查 8 个附件，每个 64 KiB，两种内容各出现 4 次。预期每轮只调用 2 次 SSH，标准输入合计 128 KiB。三轮计时包含本机读取、SSH 和容器启动，不含模型推理。耗时随设备负载变化。
 
 [Windows 与 Kali 整合实测记录](evidence/windows-client-integration-2026-12-19.md)

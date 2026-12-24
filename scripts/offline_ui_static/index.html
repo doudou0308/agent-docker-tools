@@ -51,7 +51,7 @@
         <p id="workspace-info" aria-live="polite">只列出目录顶层的普通文件。</p>
         <div id="files" aria-label="可选附件"></div>
         <label class="option"><input id="kali" type="checkbox" autocomplete="off" aria-describedby="kali-info">Kali 复核</label>
-        <p id="kali-info">启用后通过 SSH 别名 <code>kali-docker</code> 将所选附件送入本机 Kali 虚拟机的禁网容器，核对 SHA-256 和 MIME 类型。单文件上限 16 MiB。</p>
+        <p id="kali-info">通过 SSH 别名 <code>kali-docker</code> 将附件送入本机 Kali 禁网容器，核对 SHA-256 和 MIME 类型。单文件上限 16 MiB。同次分析中，内容相同的附件复用首次成功的结果。</p>
       </section>
       <form id="analysis-form">
         <p id="error" role="alert" hidden></p>
