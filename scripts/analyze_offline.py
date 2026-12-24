@@ -75,17 +75,19 @@ def collect_samples(samples, *, kali=False):
     if len(samples) > MAX_SAMPLES:
         raise ValueError(f"最多接受 {MAX_SAMPLES} 个附件")
     records = {}
+    kali_cache = {}
     for number, sample in enumerate(samples, 1):
+        label = f"A{number}"
         try:
             record = inspect_sample(sample, preview_bytes=SAMPLE_PREVIEW_BYTES)
         except OSError as error:
             record = {"name": sample.name, "error": error.strerror or "文件不存在、不是普通文件或不可读取"}
         if kali and "error" not in record:
             try:
-                record["kali"] = cross_check(sample, record)
+                record["kali"] = cross_check(sample, record, label=label, cache=kali_cache)
             except (OSError, ValueError) as error:
                 record["kali_error"] = str(error) if isinstance(error, ValueError) else "无法再次读取附件。"
-        records[f"A{number}"] = record
+        records[label] = record
     return records
 
 

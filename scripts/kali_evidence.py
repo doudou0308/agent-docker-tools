@@ -29,14 +29,18 @@ _COMMAND = (
 )
 
 
-def cross_check(path, record):
-    """Return evidence only when both the bytes sent and the result match the local hash."""
+def cross_check(path, record, *, label=None, cache=None):
+    """Recheck the local bytes before sending them or reusing a verified result from this report."""
     if record["size_bytes"] > MAX_BYTES:
         raise ValueError("单个附件超过 Kali 复核上限 16 MiB，未发送。")
     with open_sample(path) as stream:
         data = stream.read(MAX_BYTES + 1)
     if len(data) != record["size_bytes"] or hashlib.sha256(data).hexdigest() != record["sha256"]:
         raise ValueError("附件在复核前发生变化，未发送。")
+    key = (len(data), record["sha256"])
+    if cache is not None and key in cache:
+        source, mime = cache[key]
+        return {"sha256_match": True, "mime_type": mime, "reused_from": source}
     try:
         result = subprocess.run(
             ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
@@ -58,4 +62,6 @@ def cross_check(path, record):
         raise ValueError("Kali 复核未返回有效的文件类型。") from exc
     if reply.get("sha256") != record["sha256"]:
         raise ValueError("Kali 返回的 SHA-256 与本机不一致，未采纳文件类型。")
+    if cache is not None and label is not None:
+        cache[key] = (label, mime)
     return {"sha256_match": True, "mime_type": mime}
