@@ -9,7 +9,7 @@ import shutil
 import stat
 import tempfile
 import unicodedata
-from zipfile import BadZipFile, ZIP_STORED, ZipFile
+from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
 if __package__:
     from .sample_info import open_sample
@@ -41,6 +41,14 @@ def validate_path(name, seen):
     seen.add(key)
 
 
+def bundle_entry(name, *, directory=False):
+    # Pin the ZIP timestamp and creator platform so repacking preserves the digest.
+    entry = ZipInfo(name + "/" if directory else name, (1980, 1, 1, 0, 0, 0))
+    entry.create_system = 3
+    entry.external_attr = (0o40775 << 16) | 0x10 if directory else 0o600 << 16
+    return entry
+
+
 def add_directory(archive, directory, prefix, seen):
     for path in sorted(directory.iterdir()):
         name = prefix + path.name
@@ -49,10 +57,10 @@ def add_directory(archive, directory, prefix, seen):
         if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
             raise ValueError(f"unsupported link: {name!r}")
         if stat.S_ISDIR(info.st_mode):
-            archive.writestr(name + "/", b"")
+            archive.writestr(bundle_entry(name, directory=True), b"")
             add_directory(archive, path, name + "/", seen)
         elif stat.S_ISREG(info.st_mode):
-            with open_sample(path) as source, archive.open(name, "w", force_zip64=True) as target:
+            with open_sample(path) as source, archive.open(bundle_entry(name), "w", force_zip64=True) as target:
                 initial = os.fstat(source.fileno())
                 if not os.path.samestat(info, initial):
                     raise ValueError(f"sample replaced: {name!r}")

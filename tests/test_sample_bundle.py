@@ -1,4 +1,5 @@
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -54,6 +55,28 @@ class SampleBundleTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         with ZipFile(self.bundle) as archive:
             self.assertEqual(archive.read("edited.txt"), b"final")
+
+    def test_same_tree_packs_identically_at_different_times(self):
+        nested = self.samples / "子 目录"
+        nested.mkdir()
+        sample = nested / "sample.txt"
+        sample.write_bytes(b"sample contents\n")
+        (self.samples / "empty").mkdir()
+        second = self.root / "second.zip"
+        # Set different wall-clock values without depending on the test duration.
+        with patch("zipfile.time.time", return_value=1600000000):
+            first_digest = pack(self.samples, self.bundle)
+        os.utime(sample, (1700000000, 1700000000))
+        with patch("zipfile.time.time", return_value=1800000000):
+            second_digest = pack(self.samples, second)
+        self.assertEqual(self.bundle.read_bytes(), second.read_bytes())
+        self.assertEqual(first_digest, second_digest)
+        with ZipFile(second) as archive:
+            self.assertEqual(archive.namelist(), ["empty/", "子 目录/", "子 目录/sample.txt"])
+            for entry in archive.infolist():
+                self.assertEqual(entry.create_system, 3)
+                self.assertEqual(entry.date_time, (1980, 1, 1, 0, 0, 0))
+            self.assertEqual(archive.read("子 目录/sample.txt"), sample.read_bytes())
 
     def test_edit_during_copy_does_not_publish_bundle(self):
         sample = self.samples / "edited.txt"
