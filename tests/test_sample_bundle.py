@@ -92,6 +92,17 @@ class SampleBundleTests(unittest.TestCase):
                 pack(self.samples, self.bundle)
         self.assertFalse(self.bundle.exists())
 
+    def test_pack_sorts_names_by_code_point_on_every_platform(self):
+        (self.samples / "a.txt").write_bytes(b"lowercase")
+        nested = self.samples / "Z"
+        nested.mkdir()
+        (nested / "d.txt").write_bytes(b"second")
+        (nested / "B.txt").write_bytes(b"first")
+
+        self.cli("pack", self.samples, self.bundle)
+        with ZipFile(self.bundle) as archive:
+            self.assertEqual(archive.namelist(), ["Z/", "Z/B.txt", "Z/d.txt", "a.txt"])
+
     def test_digest_failure_does_not_publish_files(self):
         digest = self.cli("pack", self.samples, self.bundle).stdout.decode().strip()
         with self.bundle.open("ab") as stream:

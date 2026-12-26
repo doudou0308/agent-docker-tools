@@ -50,7 +50,8 @@ def bundle_entry(name, *, directory=False):
 
 
 def add_directory(archive, directory, prefix, seen):
-    for path in sorted(directory.iterdir()):
+    # Sort raw names because Windows paths compare case-insensitively.
+    for path in sorted(directory.iterdir(), key=lambda child: child.name):
         name = prefix + path.name
         validate_path(name, seen)
         info = path.lstat()
