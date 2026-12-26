@@ -51,14 +51,15 @@ PY
 
 unique_samples=$(mktemp -d samples/offline-unique.XXXXXXXX)
 cleanup_unique() {
-    rm -f -- "$unique_samples/first.txt" "$unique_samples/last.txt" "$unique_samples/other.elf" "$unique_samples/middle.pipe"
-    rmdir -- "$unique_samples"
+    rm -f -- "$unique_samples/first.txt" "$unique_samples/nested/last.txt" "$unique_samples/other.elf" "$unique_samples/middle.pipe"
+    rmdir -- "$unique_samples/nested" "$unique_samples"
 }
 trap cleanup_unique EXIT
+mkdir "$unique_samples/nested"
 cp samples/offline-fixtures/offline-text.txt "$unique_samples/first.txt"
-cp samples/offline-fixtures/offline-text.txt "$unique_samples/last.txt"
+cp samples/offline-fixtures/offline-text.txt "$unique_samples/nested/last.txt"
 cp samples/offline-fixtures/offline-elf "$unique_samples/other.elf"
-"${compose[@]}" "${runner[@]}" --batch --identify --unique "/$unique_samples" --output /reports/unique.jsonl
+"${compose[@]}" "${runner[@]}" --batch --recursive --identify --unique "/$unique_samples" --output /reports/unique.jsonl
 
 python3 - <<'PY'
 import json
@@ -69,14 +70,14 @@ text = json.loads((reports / "offline-text.json").read_text())
 elf = json.loads((reports / "offline-elf.json").read_text())
 groups = [json.loads(line) for line in (reports / "unique.jsonl").read_text().splitlines()]
 assert groups == [
-    {**text, "name": "first.txt", "duplicates": ["last.txt"]},
+    {**text, "name": "first.txt", "duplicates": ["nested/last.txt"]},
     {**elf, "name": "other.elf", "duplicates": []},
 ], groups
 PY
 
 mkfifo "$unique_samples/middle.pipe"
 status=0
-"${compose[@]}" "${runner[@]}" --batch --identify --unique "/$unique_samples" --output /reports/partial.jsonl || status=$?
+"${compose[@]}" "${runner[@]}" --batch --recursive --identify --unique "/$unique_samples" --output /reports/partial.jsonl || status=$?
 test "$status" -eq 1
 
 python3 - <<'PY'

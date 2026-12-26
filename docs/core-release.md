@@ -47,10 +47,11 @@ python3 scripts/sample_info.py --format markdown --output ctf-solutions/adt-exam
 
 需要连同样本文件一起交付时，运行 `python3 scripts/sample_bundle.py pack samples samples.zip` 并保存输出的 SHA-256。接收方取得可信摘要后，运行 `python3 scripts/sample_bundle.py restore samples.zip restored-samples --sha256 "$EXPECTED_SHA256"` 可在新目录还原文件和空目录。两端都只需要 Python 标准库。
 
-批量模式会输出按文件名排序的 JSON Lines 清单，跳过子目录和符号链接。某个文件读取失败时，输出含 `error` 的记录，继续检查其余文件，并在结束时返回 1。将清单写到样本目录之外。
+批量模式默认只列出顶层文件，按文件名排序输出 JSON Lines 清单。若要核对样本包中的多层目录，在打包前和还原后都加上 `--recursive`。清单按相对路径排序，Windows 和 Linux 均用 `/` 分隔目录。遍历时跳过符号链接和 Windows 目录联接点，空目录不产生记录。读取文件或列出子目录失败时，输出含 `error` 的记录，继续检查其余文件，并在结束时返回 1。将清单写到样本目录之外。
 
 ~~~sh
 python3 scripts/sample_info.py --batch --identify --output ctf-solutions/samples.jsonl samples
+python3 scripts/sample_info.py --batch --recursive --unique --output ctf-solutions/tree.jsonl samples
 ~~~
 
 要按 SHA-256 合并重复样本，将 `--unique` 和 `--batch` 一起使用。每组记录包含按文件名排序的代表文件及其 `duplicates` 列表，读取失败的条目各自保留。

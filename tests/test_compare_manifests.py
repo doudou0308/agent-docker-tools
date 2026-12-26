@@ -46,6 +46,28 @@ class ManifestComparisonTests(unittest.TestCase):
             "renamed": [{"from": "a.txt", "to": "z.txt", "sha256": hashlib.sha256(b"same").hexdigest()}],
         })
 
+    def test_recursive_manifests_distinguish_same_names_and_detect_moves(self):
+        samples = self.root / "samples"
+        for folder in ("left", "right"):
+            (samples / folder).mkdir(parents=True)
+            (samples / folder / "item.txt").write_bytes(b"same")
+        batch = [sys.executable, SCRIPTS / "sample_info.py", samples, "--batch", "--recursive", "--output"]
+        subprocess.run([*batch, self.before, "--unique"], check=True)
+        (samples / "left/item.txt").rename(samples / "moved.txt")
+        (samples / "right/item.txt").write_bytes(b"changed")
+        subprocess.run([*batch, self.after], check=True)
+
+        result = self.compare("--detect-renames", "--check")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        original = hashlib.sha256(b"same").hexdigest()
+        self.assertEqual(json.loads(result.stdout), {
+            "added": [], "removed": [],
+            "changed": [{
+                "name": "right/item.txt", "before": original, "after": hashlib.sha256(b"changed").hexdigest(),
+            }],
+            "renamed": [{"from": "left/item.txt", "to": "moved.txt", "sha256": original}],
+        })
+
     def test_rename_candidates_must_be_unique_among_added_and_removed_names(self):
         # Cover one-to-many, many-to-one and many-to-many alongside valid pairs.
         before = [
