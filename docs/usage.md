@@ -107,7 +107,7 @@ python3 scripts/compare_manifests.py ctf-solutions/before.jsonl ctf-solutions/af
 python3 scripts/sample_bundle.py pack samples samples.zip
 ~~~
 
-同一目录树的文件名、空目录和文件内容未变时，重新打包会得到相同的 ZIP 和 SHA-256。新版使用固定的 ZIP 元数据，因此与旧版生成的包可能有不同的摘要。校验已有包时请继续使用交付时记录的摘要。
+同一目录树的名称、结构和文件内容未变时，在 Windows 和 Linux 重新打包会得到相同的 ZIP 和 SHA-256。每层目录按名称的 Unicode 码位排序，ZIP 条目使用固定的元数据。旧版生成的包可能有不同的摘要，校验已有包时请继续使用交付时记录的摘要。
 
 接收方在 shell 中用 `export EXPECTED_SHA256=收到的64位十六进制摘要` 设置可信摘要。在没有原始目录和 Docker 的机器上即可校验包或还原。还原命令自带校验，目标目录必须尚不存在。
 
