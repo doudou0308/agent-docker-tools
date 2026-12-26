@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>清单复核 · $before → $after</title>
+<style>
+:root {
+  --ink: #17233b;
+  --muted: #63728a;
+  --line: #e2e7ef;
+  --blue: #3159d5;
+  --pale: #edf2ff;
+  --columns: 112px minmax(0, 1fr) 142px 18px;
+}
+* { box-sizing: border-box; }
+[hidden], body:not(.ready) .interactive { display: none !important; }
+body { margin: 0; color: var(--ink); background: #f5f7fb; font: 15px/1.55 system-ui, "Microsoft YaHei", sans-serif; }
+button, input { color: inherit; font: inherit; }
+button, label, summary, input[type=checkbox] { cursor: pointer; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; border: 0; background: none; }
+button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid #7694fa; outline-offset: 2px; }
+input[type=checkbox] { margin: 0; width: 17px; height: 17px; accent-color: var(--blue); }
+svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+h1, h2, p, dl, dd { margin: 0; }
+header { background: white; border-bottom: 1px solid var(--line); }
+.bar, main { width: min(1060px, 92%); margin: auto; }
+.bar, .overview, .tools, .meter p { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.bar { min-height: 72px; }
+h1 { display: flex; align-items: center; gap: 11px; font-size: 19px; }
+h1 svg { width: 32px; height: 32px; stroke: none; }
+#save { border-radius: 8px; background: var(--blue); color: white; font-size: 14px; font-weight: 600; padding: 10px 16px; }
+#save:hover { background: #2246ba; }
+.overview { margin: 34px 0 24px; }
+h2 { font-size: 28px; letter-spacing: .02em; }
+.sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; color: var(--muted); font-size: 14px; }
+.sources bdi { color: #384966; font-weight: 500; overflow-wrap: anywhere; }
+.arrow { color: #7789a8; }
+.meter { width: 226px; flex: none; font-size: 14px; }
+progress { display: block; margin-top: 10px; width: 100%; height: 7px; border: 0; border-radius: 6px; overflow: hidden; background: #dfe5ef; }
+progress::-webkit-progress-bar { background: #dfe5ef; }
+progress::-webkit-progress-value { background: var(--blue); }
+progress::-moz-progress-bar { background: var(--blue); }
+.panel { background: white; border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 3px 10px #263b6506; }
+.changed { --tone: #245ec7; --tint: #eaf2ff; }
+.added { --tone: #087558; --tint: #e1f6ed; }
+.removed { --tone: #b53745; --tint: #ffebed; }
+.renamed { --tone: #7847b3; --tint: #f2eaff; }
+.filters { display: flex; gap: 4px; padding: 9px 16px 0; border-bottom: 1px solid var(--line); }
+.filters button { padding: 12px 16px 17px; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; }
+.filters button:hover { color: var(--ink); }
+.filters [aria-pressed=true] { border-color: var(--blue); color: var(--blue); }
+.filters strong { padding: 1px 8px; min-width: 26px; border-radius: 7px; font: 650 14px/1.5 system-ui; background: var(--tint, var(--pale)); color: var(--tone, var(--blue)); }
+.filters [aria-pressed=true] strong { background: var(--blue); color: white; }
+.tools { padding: 18px 24px; font-size: 14px; }
+.tools label { display: flex; align-items: center; gap: 8px; }
+.search { flex: 1; max-width: 425px; position: relative; color: var(--muted); }
+.search svg { position: absolute; left: 13px; pointer-events: none; }
+#search { width: 100%; min-width: 0; height: 40px; padding: 0 12px 0 40px; border: 1px solid #d8dfea; border-radius: 8px; color: var(--ink); }
+#search::placeholder { color: #758199; }
+.columns, article { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; border-top: 1px solid var(--line); }
+.columns { color: var(--muted); background: #f8f9fc; font-size: 13px; padding: 10px 0; }
+.columns > span { text-align: center; }
+.columns div, summary { display: grid; grid-template-columns: var(--columns); gap: 12px; align-items: center; padding-right: 24px; }
+article > label { display: grid; place-items: center; min-height: 62px; }
+article:hover, article:has(details[open]) { background: #fafbff; }
+article:has(input:checked) .paths { color: var(--muted); }
+summary { min-height: 62px; list-style: none; padding-block: 12px; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; width: 7px; height: 7px; margin: 0 0 4px 4px; border: solid #78869c; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+details[open] summary::after { transform: rotate(225deg); margin-bottom: -4px; }
+.tag { display: inline-flex; gap: 6px; align-items: center; justify-self: start; border-radius: 6px; padding: 4px 10px; font-size: 13px; font-weight: 600; color: var(--tone); background: var(--tint); }
+.tag::before { content: ""; border-radius: 50%; width: 6px; height: 6px; background: currentColor; }
+.paths { overflow-wrap: anywhere; white-space: pre-wrap; font-weight: 500; }
+.paths .arrow { padding: 0 4px; }
+code { font: 14px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; color: #485875; }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; padding: 0 24px 18px 0; font-size: 14px; color: var(--muted); }
+.empty { text-align: center; padding: 58px 12px; color: var(--muted); }
+footer { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-size: 13px; margin: 16px 0 32px; }
+#shown { flex: none; }
+@media (max-width: 760px) {
+  :root { --columns: 88px minmax(0, 1fr) 16px; }
+  .bar { min-height: 62px; }
+  h1 { font-size: 17px; gap: 7px; }
+  h1 svg { width: 27px; height: 27px; }
+  #save { padding: 8px 10px; font-size: 13px; }
+  .overview { flex-direction: column; align-items: stretch; margin: 20px 0; }
+  h2 { font-size: 23px; }
+  .meter { width: 100%; }
+  .filters { padding: 4px 5px 0; gap: 0; }
+  .filters button { padding: 10px 2px; flex: 1; flex-direction: column-reverse; gap: 4px; font-size: 12px; }
+  .tools { padding: 12px; flex-wrap: wrap; gap: 10px; }
+  .search { min-width: min(100%, 185px); max-width: none; }
+  .columns, article { grid-template-columns: 46px minmax(0, 1fr); }
+  .columns div, summary { padding-right: 12px; gap: 5px; }
+  .columns div span:last-child, summary code { display: none; }
+  .paths, dl, code { font-size: 13px; }
+  .tag { padding: 4px 7px; font-size: 12px; }
+  dl { padding-right: 12px; gap: 6px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="#3159d5"/>
+        <path fill="#aabfff" d="M7 8h11v4H7zm7 12h11v4H14z"/>
+        <path fill="white" d="M7 14h18v4H7zM20 8h5v4h-5zM7 20h5v4H7z"/>
+      </svg>
+      清单复核
+    </h1>
+    <button type="button" class="interactive" id="save" title="将全部变更和勾选进度另存为 HTML 文件">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+      保存复核副本
+    </button>
+  </div>
+</header>
+<main>
+  <div class="overview">
+    <div>
+      <h2>文件变更</h2>
+      <p class="sources">
+        <span><bdi>$before</bdi> · $before_count 个文件</span>
+        <span class="arrow">→</span>
+        <span><bdi>$after</bdi> · $after_count 个文件</span>
+      </p>
+    </div>
+    <div class="meter interactive">
+      <p><span>复核进度</span><strong id="count" aria-live="polite"></strong></p>
+      <progress value="0" aria-label="复核进度"></progress>
+    </div>
+  </div>
+  <section class="panel" aria-label="文件变更明细">
+    <div class="filters interactive" role="group" aria-label="按变更类型筛选">
+      <button type="button" data-filter="all" aria-pressed="true">全部 <strong>$total</strong></button>
+      $filters
+    </div>
+    <div class="tools interactive">
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="search" type="search" autocomplete="off" aria-label="搜索路径或 SHA-256" placeholder="搜索路径或 SHA-256">
+      </label>
+      <label><input id="pending" type="checkbox">仅看待复核</label>
+    </div>
+    <div class="columns">
+      <span>复核</span>
+      <div><span>变更类型</span><span>文件路径</span><span>SHA-256 前缀</span></div>
+    </div>
+    <!-- rows -->
+    <p id="none" class="empty" hidden>没有符合条件的变更</p>
+  </section>
+  <footer>
+    <span class="interactive">展开条目可查看完整摘要。勾选进度仅保存在下载的副本中。</span>
+    <span class="interactive" id="shown" aria-live="polite"></span>
+  </footer>
+</main>
+<script>
+// Capture the unfiltered report before any interactive state is applied.
+const original = document.documentElement.outerHTML;
+const filters = document.querySelectorAll("[data-filter]");
+const search = document.querySelector("#search");
+const pending = document.querySelector("#pending");
+const progress = document.querySelector("progress");
+const save = document.querySelector("#save");
+const rows = Array.from(document.querySelectorAll("article"), element => ({
+  element,
+  check: element.querySelector("input"),
+  text: [element.querySelector(".paths"), ...element.querySelectorAll("dd")]
+    .map(node => node.textContent.toLowerCase()).join("\n")
+}));
+let kind = "all";
+
+function refresh() {
+  const query = search.value.toLowerCase();
+  let shown = 0, reviewed = 0;
+  for (const {element, check, text} of rows) {
+    const visible = (kind === "all" || kind === element.dataset.kind)
+      && (!pending.checked || !check.checked) && text.includes(query);
+    if (element.hidden === visible) element.hidden = !visible;
+    if (visible) shown++;
+    if (check.checked) reviewed++;
+  }
+  progress.value = reviewed;
+  document.querySelector("#count").textContent = reviewed + " / " + rows.length;
+  document.querySelector("#shown").textContent = "显示 " + shown + " 项";
+  document.querySelector("#none").hidden = shown !== 0 || rows.length === 0;
+}
+
+for (const filter of filters) {
+  filter.addEventListener("click", () => {
+    kind = filter.dataset.filter;
+    for (const button of filters) button.setAttribute("aria-pressed", button === filter);
+    refresh();
+  });
+}
+search.addEventListener("input", refresh);
+document.querySelector("main").addEventListener("change", refresh);
+
+save.addEventListener("click", () => {
+  const copy = new DOMParser().parseFromString(original, "text/html");
+  copy.querySelectorAll("article input").forEach((check, i) => {
+    check.defaultChecked = rows[i].check.checked;
+  });
+  const file = new Blob(["<!doctype html>\n", copy.documentElement.outerHTML], {type: "text/html;charset=utf-8"});
+  const link = document.createElement("a");
+  link.download = "manifest-review.html";
+  link.href = URL.createObjectURL(file);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+});
+
+progress.max = rows.length || 1;
+if (rows.length) document.body.classList.add("ready");
+refresh();
+</script>
+</body>
+</html>

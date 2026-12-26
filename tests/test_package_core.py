@@ -52,6 +52,7 @@ class CorePackageTests(unittest.TestCase):
             "compose.hardened.yml",
             "docker-compose.yml",
             "scripts/compare_manifests.py",
+            "scripts/manifest_review.html",
             "scripts/analysis_smoke.py",
             "README.md",
             "agent-work/.mcp.json",
