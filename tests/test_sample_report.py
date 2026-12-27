@@ -98,6 +98,63 @@ class SampleReportTests(unittest.TestCase):
             subprocess.run([sys.executable, SCRIPT, "--batch", samples, "--output", output], check=True)
             self.assertEqual(output.read_bytes().splitlines(), stdout.splitlines())
 
+    def test_recursive_batch_filters_basenames_and_groups_in_relative_path_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("a/子目录/copy.txt", "a.txt", "draft-folder/copy.txt", "a/draft-copy.txt",
+                         "a/other.TXT", "a/other.bin", "B.txt"):
+                sample = root / name
+                sample.parent.mkdir(parents=True, exist_ok=True)
+                sample.write_bytes(b"other" if name == "B.txt" else b"same")
+            (root / "empty").mkdir()
+            result = subprocess.check_output([
+                sys.executable, SCRIPT, "--batch", "--recursive", "--unique",
+                "--include", "*.txt", "--exclude", "draft-*", root,
+            ])
+            first, second = map(json.loads, result.splitlines())
+            self.assertEqual((first["name"], first["duplicates"]), ("B.txt", []))
+            self.assertEqual(second["name"], "a.txt")
+            self.assertEqual(second["duplicates"], ["a/子目录/copy.txt", "draft-folder/copy.txt"])
+
+    def test_recursive_batch_skips_linked_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            samples = root / "samples"
+            samples.mkdir()
+            (root / "outside").mkdir()
+            (root / "outside/file").write_bytes(b"outside")
+            (samples / "inside").write_bytes(b"inside")
+            if os.name == "nt":
+                subprocess.run(["cmd", "/d", "/c", "mklink", "/J", r"samples\link", "outside"],
+                               cwd=root, check=True, capture_output=True)
+            else:
+                (samples / "link").symlink_to(root / "outside", target_is_directory=True)
+                (samples / "linked-file").symlink_to(root / "outside/file")
+            result = subprocess.check_output([sys.executable, SCRIPT, "--batch", "--recursive", samples])
+            self.assertEqual(json.loads(result)["name"], "inside")
+
+    def test_recursive_batch_reports_unreadable_subdirectory_and_continues(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            samples = root / "samples"
+            blocked = samples / "nested/blocked"
+            blocked.mkdir(parents=True)
+            (samples / "nested/good.txt").write_bytes(b"good")
+            output = root / "report.jsonl"
+            iterdir = Path.iterdir
+
+            def restricted(path):
+                if path == blocked:
+                    raise PermissionError("access denied")
+                return iterdir(path)
+
+            with patch.object(Path, "iterdir", restricted):
+                status = report_directory(samples, output, identify=False, recursive=True, include=["*.txt"])
+            self.assertEqual(status, 1)
+            failed, good = map(json.loads, output.read_bytes().splitlines())
+            self.assertEqual(failed, {"name": "nested/blocked", "error": "access denied"})
+            self.assertEqual(good["name"], "nested/good.txt")
+
     def test_batch_rejects_output_inside_samples(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

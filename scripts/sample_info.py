@@ -4,6 +4,7 @@ import argparse
 import codecs
 from fnmatch import fnmatchcase
 import hashlib
+import heapq
 import json
 import os
 from pathlib import Path
@@ -262,33 +263,48 @@ def write_report(output, lines, *, overwrite=True):
 
 
 def report_directory(directory, output, *, identify, unique=False, elf_details=False,
-                     include=(), exclude=()):
+                     include=(), exclude=(), recursive=False):
     if output is not None:
         output_dir = output.parent.resolve()
         sample_dir = directory.resolve()
         if output_dir == sample_dir or sample_dir in output_dir.parents:
             raise OSError(f"batch output must be outside the input directory: {output}")
-    samples = sorted(directory.iterdir(), key=lambda path: path.name)
+    # A directory sorts before all its descendants. Expand it on demand so
+    # "a.txt" still precedes "a/file" without buffering the whole tree.
+    pending = [(path.name, path) for path in directory.iterdir()]
+    heapq.heapify(pending)
     failed = False
     mime_cache = {} if unique and identify else None
 
     def records():
         nonlocal failed
-        for sample in samples:
-            if include and not any(fnmatchcase(sample.name, pattern) for pattern in include):
-                continue
-            if any(fnmatchcase(sample.name, pattern) for pattern in exclude):
+        while pending:
+            name, sample = heapq.heappop(pending)
+            selected = (
+                (not include or any(fnmatchcase(sample.name, pattern) for pattern in include))
+                and not any(fnmatchcase(sample.name, pattern) for pattern in exclude)
+            )
+            if not selected and not recursive:
                 continue
             try:
-                mode = sample.lstat().st_mode
-                if stat.S_ISDIR(mode) or stat.S_ISLNK(mode):
+                info = sample.lstat()
+                if stat.S_ISDIR(info.st_mode):
+                    # Windows reports junctions as directories with the reparse point attribute.
+                    attributes = getattr(info, "st_file_attributes", 0)
+                    if not recursive or attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                        continue
+                    for child in sample.iterdir():
+                        heapq.heappush(pending, (name + "/" + child.name, child))
+                    continue
+                if not selected or stat.S_ISLNK(info.st_mode):
                     continue
                 report = inspect_sample(
                     sample, identify=identify, mime_cache=mime_cache, elf_details=elf_details,
                 )
+                report["name"] = name
             except OSError as error:
                 failed = True
-                report = {"name": sample.name, "error": error.strerror or str(error)}
+                report = {"name": name, "error": error.strerror or str(error)}
             yield report
 
     reports = records()
@@ -315,6 +331,8 @@ if __name__ == "__main__":
     parser.add_argument("sample", type=Path)
     parser.add_argument("--batch", action="store_true",
                         help="inspect a directory's immediate files and write one JSON record per line")
+    parser.add_argument("--recursive", action="store_true",
+                        help="include subdirectories in batch mode and report paths relative to the input directory")
     parser.add_argument("--unique", action="store_true", help="group batch files by SHA-256")
     parser.add_argument("--include", action="append", metavar="GLOB", default=[],
                         help="include batch filenames matching any supplied case-sensitive pattern")
@@ -338,11 +356,13 @@ if __name__ == "__main__":
         parser.error("--batch writes JSON Lines and cannot be used with Markdown")
     if args.unique and not args.batch:
         parser.error("--unique requires --batch")
+    if args.recursive and not args.batch:
+        parser.error("--recursive requires --batch")
     try:
         if args.batch:
             status = report_directory(
                 args.sample, args.output, identify=args.identify, unique=args.unique, elf_details=args.elf_details,
-                include=args.include, exclude=args.exclude,
+                include=args.include, exclude=args.exclude, recursive=args.recursive,
             )
         else:
             if args.output is not None:

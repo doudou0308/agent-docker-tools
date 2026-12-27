@@ -173,7 +173,7 @@ class SampleInfoTests(unittest.TestCase):
             self.assertIn(digest.encode(), mismatch.stderr)
 
     def test_rejects_invalid_filter_and_digest_arguments(self):
-        for flags in (["--exclude", "*"], ["--include", "*"], ["--expect-sha256", "short"],
+        for flags in (["--exclude", "*"], ["--include", "*"], ["--recursive"], ["--expect-sha256", "short"],
                       ["--batch", "--expect-sha256", "f" * 64]):
             with self.subTest(flags=flags):
                 result = subprocess.run([sys.executable, SCRIPT, "missing", *flags], capture_output=True)

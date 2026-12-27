@@ -44,15 +44,17 @@ python3 scripts/sample_info.py --expect-sha256 f0e4a637f12c6ebd053ec6630409bab54
 
 ### 批量筛选与去重
 
-用 `--batch` 检查一个目录，按文件名排序输出 JSON Lines 清单。子目录和符号链接会跳过。遇到无法读取的条目时，清单保留该条目的 `error` 和其他文件的报告，命令返回 1。通过 `--output` 写文件时，输出位置应在样本目录外。
+用 `--batch` 检查一个目录，默认只列出顶层文件，按文件名排序输出 JSON Lines 清单。遇到无法读取的条目时，清单保留该条目的 `error` 和其他文件的报告，命令返回 1。通过 `--output` 写文件时，输出位置应在样本目录外。
 
 ~~~sh
 python3 scripts/sample_info.py --batch --identify --output ctf-solutions/samples.jsonl samples
 ~~~
 
-加上 `--unique` 可按 SHA-256 合并重复文件。每组以排序后的第一个成功读取的文件为代表，其他文件名列在 `duplicates` 中。每个文件仍会计算哈希。与 `--identify` 一起使用时，同一哈希复用已成功的 MIME 检测结果。读取失败的文件仍保留各自的错误记录。离线容器同样接受 `--batch --unique`。
+加上 `--recursive` 可同时检查子目录。清单按相对路径排序，Windows 和 Linux 均使用 `/` 分隔目录。例如，`left/item.txt` 和 `right/item.txt` 是两个独立条目。遍历时跳过符号链接和 Windows 目录联接点，空目录不产生记录。无法列出某个子目录时，错误记录会标明该目录的相对路径。
 
-批量检查时可以按文件名筛选。重复使用 `--include` 可匹配多个模式，`--exclude` 优先排除命中的文件。模式区分大小写，仅匹配顶层文件名。用引号包住模式，避免 shell 提前展开。筛选发生在读取文件和按哈希去重之前，未匹配到文件时输出空清单。
+加上 `--unique` 可按 SHA-256 合并重复文件。每组以排序后的第一个成功读取的文件为代表，其他文件名列在 `duplicates` 中。递归检查会跨目录去重，`duplicates` 也使用相对路径。每个文件仍会计算哈希。与 `--identify` 一起使用时，同一哈希复用已成功的 MIME 检测结果。读取失败的文件仍保留各自的错误记录。离线容器同样接受 `--batch --unique`。
+
+批量检查时可以按文件名筛选。重复使用 `--include` 可匹配多个模式，`--exclude` 优先排除命中的文件。模式区分大小写，只匹配文件名本身。递归时 `--exclude 'draft-*'` 会排除 `notes/draft-a.txt`，但仍会检查 `draft-notes/a.txt`。用引号包住模式，避免 shell 提前展开。筛选发生在读取文件和按哈希去重之前，未匹配到文件时输出空清单。
 
 ~~~sh
 python3 scripts/sample_info.py --batch --include '*.json' --include '*.txt' --exclude 'draft-*' samples
@@ -69,7 +71,7 @@ python3 scripts/sample_info.py --batch --include '*.json' --include '*.txt' --ex
 
 ### 比较两次样本清单
 
-先记录当前目录，再在更新样本后记录第二份清单。两次应使用相同的筛选条件。比较时只需两份清单，普通清单和 `--unique` 去重清单可以混用。
+先记录当前目录，再在更新样本后记录第二份清单。两次应使用相同的遍历范围和筛选条件。比较时只需两份清单，普通清单和 `--unique` 去重清单可以混用。
 
 ~~~sh
 python3 scripts/sample_info.py --batch --output ctf-solutions/before.jsonl samples
@@ -117,6 +119,14 @@ python3 scripts/sample_bundle.py restore samples.zip restored-samples --sha256 "
 ~~~
 
 还原保留文件名、目录结构和文件字节。脚本使用无压缩 ZIP，只接收此打包方式支持的条目。权限、时间戳和可执行位不随包迁移。链接、设备文件以及 Windows 和 Linux 之间存在歧义的文件名都会导致命令失败。校验失败或条目损坏时不会发布还原目录。打包时最多需同时存放两份包，还原时需容纳包副本和还原文件。
+
+要核对还原前后的文件路径和内容，发送方在打包前用第一条命令生成 `before.jsonl` 并交给接收方。接收方还原样本后再生成 `after.jsonl` 并比较两份清单。两端的根目录名可以不同。
+
+~~~sh
+python3 scripts/sample_info.py --batch --recursive --output before.jsonl samples
+python3 scripts/sample_info.py --batch --recursive --output after.jsonl restored-samples
+python3 scripts/compare_manifests.py before.jsonl after.jsonl --check --detect-renames
+~~~
 
 <details>
 <summary>查看 PowerShell 打包与还原示例</summary>
