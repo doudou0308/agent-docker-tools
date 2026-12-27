@@ -55,6 +55,12 @@ python3 scripts/sample_info.py --batch --identify --output ctf-solutions/samples
 
 要按 SHA-256 合并重复样本，将 `--unique` 和 `--batch` 一起使用。每组记录包含按文件名排序的代表文件及其 `duplicates` 列表，读取失败的条目各自保留。
 
+如需查找中途修改又还原、或只在某个版本出现的文件，把至少两份清单按采集顺序传入时间线工具。每次应使用相同的采集范围。离线 HTML 的每一行对应一个路径，同一行的相同字母表示内容相同，横线表示该次缺席。省略 `--format html` 时输出 JSON。加上 `--check` 后，任意相邻两份清单有差异就返回 1，即使首尾一致。
+
+~~~sh
+python3 scripts/manifest_history.py v1.jsonl v2.jsonl v3.jsonl --format html --output timeline.html
+~~~
+
 要在无网络的容器里检查同一个文件，先构建独立的离线镜像。构建会下载 Python、`file` 和 Debian 基础镜像。运行命令把样本和脚本挂载为只读，并在退出时移除容器。
 
 ~~~sh

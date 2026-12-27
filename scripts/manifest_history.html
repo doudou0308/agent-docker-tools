@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>文件时间线</title>
+<style>
+:root {
+  --paper: #f4f7f6;
+  --ink: #173639;
+  --muted: #536c70;
+  --line: #dfe7e6;
+  --teal: #087369;
+  --label: clamp(235px, 25vw, 300px);
+  --slot: 126px;
+}
+* { box-sizing: border-box; }
+[hidden], main:not([data-total="0"]) .steady, main[data-total="0"] .guide { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, "Microsoft YaHei", sans-serif; }
+main { width: min(1180px, 92%); margin: 32px auto; }
+h1, h2, p, dl, dd { margin: 0; }
+svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+header, h1, .overview, .finding, .metrics, .tools, label { display: flex; align-items: center; }
+header, .overview { justify-content: space-between; }
+header { margin-bottom: 21px; }
+h1 { gap: 12px; font-size: 26px; letter-spacing: .03em; }
+header p, .guide { color: var(--muted); font-size: 14px; }
+.overview {
+  gap: 32px; padding: 25px 34px; color: white; background: #103e40;
+  border-radius: 16px; font-variant-numeric: tabular-nums;
+}
+.finding { gap: 20px; }
+.finding strong { color: #ffcd8b; font-size: 54px; line-height: 1.1; letter-spacing: -.035em; }
+h2 { font-size: 18px; font-weight: 600; }
+.finding p { margin-top: 4px; color: #cae3df; font-size: 14px; }
+.metrics { width: 47%; }
+.metrics div { flex: 1; text-align: center; border-left: 1px solid #ffffff36; }
+.metrics dt { font-size: 13px; color: #cae3df; }
+.metrics dd { font-weight: 600; font-size: 27px; }
+.ledger { margin-top: 22px; border-radius: 14px; background: white; border: 1px solid var(--line); overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { background: transparent; border: 0; padding: 0; }
+button, select, input[type="checkbox"], .only { cursor: pointer; }
+:focus-visible { outline: 3px solid #1d9a8e; outline-offset: 2px; }
+.tools { gap: 16px; padding: 18px 22px; font-size: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.search { flex: 1; min-width: 180px; max-width: 420px; position: relative; }
+.search svg { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
+input[type="search"], select { background: white; border: 1px solid #cddad8; border-radius: 8px; height: 39px; }
+input[type="search"] { padding: 0 14px 0 38px; width: 100%; }
+select { padding: 0 12px; }
+.only { gap: 8px; margin-left: auto; }
+.only input { margin: 0; width: 16px; height: 16px; accent-color: var(--teal); }
+#clear { color: var(--teal); padding: 6px; }
+#clear:disabled { color: #758985; cursor: default; }
+.scroll { overflow: auto; max-height: 68vh; overscroll-behavior-x: contain; }
+.scroll:focus-visible, .toggle:focus-visible { outline-offset: -3px; }
+table { width: 100%; min-width: calc(var(--label) + @@COUNT@@ * var(--slot)); table-layout: fixed; border-spacing: 0; }
+th, td { padding: 0; border-bottom: 1px solid var(--line); }
+thead th { position: sticky; top: 0; z-index: 3; padding: 13px 8px; background: #f5f9f8; font-size: 14px; font-weight: 600; }
+thead th:first-child { width: var(--label); z-index: 4; padding-left: 22px; }
+thead span { font: 650 12px ui-monospace, Consolas, monospace; color: var(--teal); }
+thead bdi { display: block; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+thead small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+th:first-child { position: sticky; left: 0; text-align: left; box-shadow: 1px 0 var(--line); }
+tbody th { z-index: 2; background: white; }
+tbody tr[data-kind]:hover > *, tbody th:has([aria-expanded=true]) { background: #f3faf8; }
+.toggle {
+  display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 2px 11px; align-items: center;
+  width: 100%; padding: 12px 18px 12px 22px; text-align: left; font-weight: 550; font-size: 14px;
+}
+.toggle::before {
+  content: ""; grid-row: span 2; width: 6px; height: 6px;
+  border: solid var(--muted); border-width: 0 1.6px 1.6px 0; transform: rotate(-45deg);
+}
+.toggle[aria-expanded=true]::before { transform: rotate(45deg); }
+.toggle bdi { overflow-wrap: anywhere; white-space: pre-wrap; }
+.kind { font-weight: 400; font-size: 12px; color: var(--muted); }
+[data-kind="restored"] .kind, [data-kind="transient"] .kind { color: #995312; }
+.state { position: relative; text-align: center; }
+.state:not(:first-of-type)::before {
+  content: ""; position: absolute; top: 50%; width: 100%; right: 50%; border-top: 2px solid #c5d6d3;
+}
+.state.same::before { border-color: #90b6b1; }
+.state.missing::before, .missing + .state::before { border-top-style: dashed; border-color: #c4d1d0; }
+.version {
+  display: inline-grid; place-items: center; position: relative; z-index: 1;
+  height: 30px; min-width: 30px; padding: 0 6px; border-radius: 9px;
+  font: 650 15px ui-monospace, Consolas, monospace;
+  color: hsl(var(--hue) 74% 26%); border: 1px solid hsl(var(--hue) 45% 73%); background: hsl(var(--hue) 66% 93%);
+}
+.missing .version { border-radius: 50%; border: 1px dashed #95aaa8; color: #6d8381; background: white; }
+.detail td { background: #f6faf9; }
+.detail dl {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; align-items: center;
+  position: sticky; left: 0; padding: 16px 22px; width: min(100%, 90vw, 820px);
+}
+code { overflow-wrap: anywhere; color: #345659; font: 14px/1.45 ui-monospace, Consolas, monospace; }
+.guide { padding: 15px 4px; }
+.empty, .steady { text-align: center; padding: 54px 12px; color: var(--muted); }
+@media (max-width: 780px) {
+  :root { --label: clamp(132px, 39vw, 216px); --slot: 104px; }
+  main { margin-top: 18px; width: 94%; }
+  h1 { font-size: 22px; gap: 8px; }
+  header { flex-wrap: wrap; gap: 6px 18px; margin-bottom: 14px; }
+  header p, .guide { font-size: 12px; }
+  .overview { flex-direction: column; align-items: stretch; padding: 18px; gap: 14px; }
+  .finding { gap: 14px; }
+  .finding strong { font-size: 40px; }
+  h2 { font-size: 16px; }
+  .finding p { margin-top: 2px; font-size: 13px; }
+  .metrics { width: 100%; border-top: 1px solid #ffffff36; padding-top: 12px; }
+  .metrics div:first-child { border: 0; }
+  .metrics dd { font-size: 20px; }
+  .tools { padding: 12px; gap: 9px; font-size: 13px; }
+  .search { max-width: none; }
+  select { max-width: 100%; padding: 0 5px; }
+  .ledger { margin-top: 14px; }
+  thead th { padding: 8px 4px; font-size: 13px; }
+  thead th:first-child { padding-left: 12px; }
+  .toggle { padding: 10px; gap: 3px 6px; font-size: 13px; }
+  .detail dl { gap: 6px 10px; padding: 12px; }
+  code { font-size: 12px; }
+}
+@media (max-width: 560px) {
+  .search { flex: 1 0 100%; }
+  .only { margin-left: 0; }
+  #clear { margin-left: auto; padding-inline: 0; }
+}
+</style>
+<noscript><style>.toggle { cursor: default; display: block; } .toggle::before { display: none; } .kind { display: block; }</style></noscript>
+</head>
+<body>
+<main data-total="@@TOTAL@@">
+  <header>
+    <h1>
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+        <rect width="34" height="34" rx="10" fill="#103e40" stroke="none"/>
+        <path d="M8 22 17 11 26 22" stroke="#a4e7d8"/>
+        <g stroke="none" fill="#a4e7d8"><circle cx="8" cy="22" r="3.4"/><circle cx="26" cy="22" r="3.4"/></g>
+        <circle cx="17" cy="11" r="3.6" fill="#ffcd8b" stroke="none"/>
+      </svg>
+      文件时间线
+    </h1>
+    <p>按清单输入顺序，从左到右查看</p>
+  </header>
+  <section class="overview" aria-label="全程变化概览">
+    <div class="finding">
+      <strong>@@HIDDEN@@</strong>
+      <div><h2>首尾一致，中途有变</h2><p>恢复原样 @@RESTORED@@ 项　·　临时出现 @@TRANSIENT@@ 项</p></div>
+    </div>
+    <dl class="metrics">
+      <div><dt>清单数</dt><dd>@@COUNT@@</dd></div>
+      <div><dt>有变化的路径</dt><dd>@@TOTAL@@</dd></div>
+      <div><dt>始终未变</dt><dd>@@UNCHANGED@@</dd></div>
+    </dl>
+  </section>
+  <div class="ledger">
+    <div class="tools" hidden>
+      <label class="search">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="search" type="search" autocomplete="off" placeholder="搜索路径或 SHA-256" aria-label="搜索路径或 SHA-256">
+      </label>
+      <select id="kind" aria-label="按变化类型筛选">
+        <option value="all">全部类型</option>
+        <option value="restored">恢复原样 · @@RESTORED@@</option>
+        <option value="transient">临时出现 · @@TRANSIENT@@</option>
+        <option value="changed">内容变更 · @@CHANGED@@</option>
+        <option value="added">新增 · @@ADDED@@</option>
+        <option value="removed">移除 · @@REMOVED@@</option>
+      </select>
+      <label class="only"><input type="checkbox" id="only-hidden">只看首尾一致</label>
+      <button type="button" id="clear">重置</button>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="文件版本矩阵">
+      <table aria-label="各清单中的文件版本">
+        <thead>
+          <tr><th scope="col">文件路径<small id="shown" aria-live="polite">共 @@TOTAL@@ 项</small></th>@@HEADERS@@</tr>
+        </thead>
+        <tbody>@@ROWS@@</tbody>
+      </table>
+      <p id="empty" class="empty" hidden>没有符合条件的路径</p>
+    </div>
+    <p class="steady">各份清单的文件路径和内容始终一致。</p>
+  </div>
+  <p class="guide">同一行中，相同字母表示文件内容相同，虚线圆圈表示该路径不存在。<span id="hint" hidden>点击文件路径可查看完整的 SHA-256。</span></p>
+</main>
+<script>
+const search = document.querySelector("#search");
+const kind = document.querySelector("#kind");
+const only = document.querySelector("#only-hidden");
+const clear = document.querySelector("#clear");
+const isIntermediate = value => value === "restored" || value === "transient";
+const rows = Array.from(document.querySelectorAll("tr[data-kind]"), row => {
+  const button = row.querySelector(".toggle");
+  const detail = document.getElementById(button.getAttribute("aria-controls"));
+  const text = [row.querySelector("bdi"), ...detail.querySelectorAll("code")]
+    .map(node => node.textContent.toLowerCase()).join("\n");
+  detail.hidden = true;
+  button.setAttribute("aria-expanded", "false");
+  button.addEventListener("click", () => {
+    detail.hidden = !detail.hidden;
+    button.setAttribute("aria-expanded", String(!detail.hidden));
+  });
+  return {row, button, detail, text};
+});
+
+function filterRows() {
+  const query = search.value.toLowerCase();
+  let count = 0;
+  for (const {row, button, detail, text} of rows) {
+    const type = row.dataset.kind;
+    const match = (kind.value === "all" || kind.value === type)
+      && (!only.checked || isIntermediate(type)) && text.includes(query);
+    row.hidden = !match;
+    detail.hidden = !match || button.getAttribute("aria-expanded") !== "true";
+    if (match) count++;
+  }
+  document.querySelector("#shown").textContent = "显示 " + count + " / " + rows.length + " 项";
+  document.querySelector("#empty").hidden = count > 0;
+  clear.disabled = !query && !only.checked && kind.value === "all";
+}
+
+search.addEventListener("input", filterRows);
+kind.addEventListener("change", () => {
+  if (kind.value !== "all" && !isIntermediate(kind.value)) only.checked = false;
+  filterRows();
+});
+only.addEventListener("change", () => {
+  if (only.checked && !isIntermediate(kind.value)) kind.value = "all";
+  filterRows();
+});
+clear.addEventListener("click", () => {
+  search.value = "";
+  kind.value = "all";
+  only.checked = false;
+  filterRows();
+  search.focus();
+});
+if (rows.length) {
+  document.querySelector(".tools").hidden = false;
+  document.querySelector("#hint").hidden = false;
+  filterRows();
+}
+</script>
+</body>
+</html>
