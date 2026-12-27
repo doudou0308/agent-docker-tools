@@ -158,6 +158,41 @@ python3 scripts/compare_manifests.py before.jsonl after.jsonl --check --detect-r
 
 </details>
 
+### 查看文件时间线
+
+只比较第一份和最后一份清单，可能漏掉中途修改又还原的文件，也看不到只在中间某一版出现的临时文件。把每次用 `--batch` 保存的清单按时间顺序传给 `manifest_history.py`，即可查看这些变化。至少需要两份清单，顺序由命令行参数决定。每次采集应覆盖相同的范围，普通清单与 `--unique` 清单可以混用。
+
+~~~sh
+python3 scripts/manifest_history.py v1.jsonl v2.jsonl v3.jsonl --format html --output timeline.html
+~~~
+
+用浏览器离线打开 `timeline.html`。每列对应一份清单，每行对应一个路径。字母按该路径下文件内容首次出现的顺序分配，同一行的相同字母代表相同的 SHA-256。展开路径可核对完整摘要。不同路径的字母相互独立，横线表示该次清单没有这个路径。
+
+| 三次记录 | 分类 | 含义 |
+| --- | --- | --- |
+| A → B → A 或 A → – → A | 恢复原样 | 内容改过或文件缺席过，最后与起点一致 |
+| – → A → – | 临时出现 | 仅在中间的清单出现 |
+| – → A → B | 新增 | 开始时没有，结束时存在 |
+| A → B → – | 移除 | 开始时存在，结束时没有 |
+| A → B → C | 内容变更 | 首尾都有文件，摘要不同 |
+
+时间线只跟踪各路径在采集时的状态。两次采集之间发生又撤销的操作无法从清单推断。需要判断改名候选时，可对相邻两份清单使用 [`--detect-renames`](#比较两次样本清单)。
+
+~~~sh
+python3 scripts/manifest_history.py v1.jsonl v2.jsonl v3.jsonl --check --output history.json
+~~~
+
+默认 JSON 的 `snapshots` 按顺序记录清单文件名和文件数。`unchanged` 是全程未变的路径数。`files` 按路径排序，只列有变化的路径。每项的 `kind` 为 `restored`、`transient`、`added`、`removed` 或 `changed`，顺序对应上表。`states` 逐列记录 SHA-256，缺席时为 `null`。
+
+报告生成成功返回 0。加上 `--check` 后，只要任何相邻两次清单有差异，就会先写出报告再返回 1，即使首尾一致。输入无效或读写失败返回 2，原有输出文件保持不变。
+
+<details>
+<summary>查看六份清单的时间线示例</summary>
+
+![六份清单中有八个路径发生变化，其中四个路径在首尾对比时看不出变化](screenshots/manifest-history.png)
+
+</details>
+
 ## 离线安装
 
 ### 在断网主机导入 v0.4.0 报告镜像
