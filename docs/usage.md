@@ -101,6 +101,27 @@ python3 scripts/compare_manifests.py ctf-solutions/before.jsonl ctf-solutions/af
 
 </details>
 
+### 离线复核文件变更
+
+要把变更交给另一位同事复核，可用 `--format html` 生成单个网页。接收方只需用浏览器打开文件，无需安装 Python、启动服务或取得原始样本。
+
+~~~sh
+python3 scripts/compare_manifests.py ctf-solutions/before.jsonl ctf-solutions/after.jsonl --detect-renames --format html --output ctf-solutions/review.html
+~~~
+
+按变更类型筛选，或输入文件路径、SHA-256 的一部分进行搜索。展开内容变更行可核对前后两个完整摘要。改名候选的旧路径和新路径都可以搜索。
+
+勾选已核对的条目后，选择「保存复核副本」。下载的 HTML 包含全部差异和勾选进度，即使保存时选择了「仅看待复核」，也不会丢掉已复核的条目。下次打开下载的副本即可继续。直接关闭页面会丢失尚未保存的勾选。
+
+报告包含两份清单的文件名、文件总数，以及有差异的文件路径和摘要。分享前请核对这些信息。禁用 JavaScript 时仍可展开摘要，筛选与保存进度需要启用脚本。省略 `--format` 时仍输出 JSON，`--check` 的退出码保持不变。
+
+<details>
+<summary>查看复核示例</summary>
+
+![复核报告列出七项变更，其中两项已勾选，第一项展开显示前后两个摘要](screenshots/manifest-review.png)
+
+</details>
+
 ### 离线交付和还原样本
 
 发送方把目录中的常规文件、子目录和空目录打成 ZIP，并记录命令输出的一行 SHA-256。通过可信渠道将摘要交给接收方。打包期间应暂停对源目录的写入。
