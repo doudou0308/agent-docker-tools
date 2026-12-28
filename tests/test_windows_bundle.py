@@ -43,7 +43,9 @@ class WindowsBundleTests(unittest.TestCase):
         self.assertEqual(source["bytes"], self.archive.stat().st_size)
         self.assertIn("..\\scripts", (copied / "python/python314._pth").read_text().splitlines())
         for cmd, target in (("analyze", "analyze_offline"), ("open-ui", "offline_ui"),
-                            ("verify", "verify_windows_bundle"), ("benchmark", "benchmark_offline")):
+                            ("verify", "verify_windows_bundle"), ("benchmark", "benchmark_offline"),
+                            ("sample-info", "sample_info"), ("compare-manifests", "compare_manifests"),
+                            ("manifest-history", "manifest_history")):
             launch = (copied / (cmd + ".cmd")).read_bytes()
             self.assertIn(b'"%~dp0python\\python.exe" -B "%~dp0scripts\\' + target.encode() + b'.py"', launch)
             self.assertTrue(launch.endswith(b"exit /b %errorlevel%\r\n"))
@@ -60,6 +62,41 @@ class WindowsBundleTests(unittest.TestCase):
         failure = subprocess.run(command, cwd=self.root, capture_output=True)
         self.assertEqual(failure.returncode, 1)
         self.assertIn(b"SHA-256 mismatch: scripts/offline_ui_static/app.js", failure.stderr)
+
+    def test_portable_manifest_review_runs_without_model(self):
+        package.build(self.root, self.output)
+        before, middle, after = [self.output / "examples" / f"review-{name}.jsonl"
+                                 for name in ("before", "middle", "after")]
+
+        def run(script, *args):
+            result = subprocess.run(
+                [sys.executable, "-B", "-S", self.output / "scripts" / f"{script}.py", *args],
+                cwd=self.root, capture_output=True, check=True, timeout=15,
+            )
+            return result.stdout
+
+        samples = self.root / "待扫描 资料"
+        samples.mkdir()
+        (samples / "本地.txt").write_text("sample", encoding="utf-8")
+        manifest = self.root / "新清单.jsonl"
+        run("sample_info", samples, "--batch", "--recursive", "--output", manifest)
+        self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))["name"], "本地.txt")
+        run("compare_manifests", before, after, "--check")
+        history = json.loads(run("manifest_history", before, middle, after))
+        self.assertEqual(history["unchanged"], 1)
+        self.assertEqual({row["name"]: row["kind"] for row in history["files"]},
+                         {"draft.txt": "transient", "notes.txt": "restored"})
+        for script, inputs in (("compare_manifests", (before, middle)),
+                               ("manifest_history", (before, middle, after))):
+            report = self.root / f"{script}.html"
+            run(script, *inputs, "--format", "html", "--output", report)
+            html = report.read_text(encoding="utf-8")
+            self.assertIn("notes.txt", html)
+            self.assertIn("draft.txt", html)
+
+        (self.output / "scripts/manifest_history.html").unlink()
+        with self.assertRaisesRegex(ValueError, "scripts/manifest_history.html"):
+            verify(self.output)
 
     def test_portable_cli_round_trips_evidence_over_loopback(self):
         package.build(self.root, self.output)
@@ -136,6 +173,9 @@ class WindowsBundleTests(unittest.TestCase):
             "scripts/benchmark_offline.py",
             "scripts/offline_ui_static/index.html", "scripts/offline_ui_static/app.js",
             "scripts/offline_ui_static/app.css",
+            "scripts/compare_manifests.py", "scripts/manifest_review.html",
+            "scripts/manifest_history.py", "scripts/history_report.py", "scripts/manifest_history.html",
+            "examples/review-before.jsonl", "examples/review-middle.jsonl", "examples/review-after.jsonl",
         }
         for name in wanted | {"docs/windows-offline-bundle.md", "kali-docker.json", "scripts/extra.py",
                               "scripts/offline_ui_static/private.txt", "samples/personal.txt"}:
@@ -147,6 +187,7 @@ class WindowsBundleTests(unittest.TestCase):
         files = {p.relative_to(self.output).as_posix() for p in self.output.rglob("*") if p.is_file()}
         self.assertEqual(files, wanted | {"python/" + name for name in PYTHON_FILES} | {
             "analyze.cmd", "verify.cmd", "open-ui.cmd", "benchmark.cmd", "README.md", "SOURCES.json", MANIFEST,
+            "sample-info.cmd", "compare-manifests.cmd", "manifest-history.cmd",
             "examples/transfer.log", "examples/problem.txt",
         })
         extra = self.output / "scripts/extra.py"
