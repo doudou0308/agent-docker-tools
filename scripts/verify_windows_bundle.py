@@ -12,6 +12,9 @@ CLIENT_FILES = (
     "scripts/verify_windows_bundle.py", "scripts/offline_ui.py", "scripts/benchmark_offline.py",
     "scripts/offline_ui_static/index.html", "scripts/offline_ui_static/app.css",
     "scripts/offline_ui_static/app.js", "LICENSE",
+    "scripts/compare_manifests.py", "scripts/manifest_review.html",
+    "scripts/manifest_history.py", "scripts/history_report.py", "scripts/manifest_history.html",
+    "examples/review-before.jsonl", "examples/review-middle.jsonl", "examples/review-after.jsonl",
 )
 # The pinned CPython 3.14.11 distribution has a fixed inventory. Keep it
 # independent of SHA256SUMS so an incomplete copy of both cannot pass.
@@ -25,6 +28,7 @@ libffi-8.dll libssl-3.dll libtommath.dll sqlite3.dll python314.zip python314._pt
 """.split()
 EXPECTED = set(CLIENT_FILES) | {"python/" + name for name in PYTHON_FILES} | {
     "README.md", "SOURCES.json", "analyze.cmd", "verify.cmd", "open-ui.cmd", "benchmark.cmd",
+    "sample-info.cmd", "compare-manifests.cmd", "manifest-history.cmd",
     "examples/problem.txt", "examples/transfer.log",
 }
 

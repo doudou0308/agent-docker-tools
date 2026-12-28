@@ -19,6 +19,24 @@
 
 仅提供题面也可以运行。使用 `--evidence` 指定补充线索文件，用重复的 `--sample` 提交最多 8 个普通文件。省略 `--output` 时报告写到标准输出。题面和线索分别保留前 4096 字节 UTF-8 文本。附件计算完整 SHA-256，展示前 32 字节的十六进制和可识别的文件签名、ELF 头或 ZIP 目录。可读文本预览最多 256 字节。ZIP 仅读取目录，元数据预算 512 KiB，最多展示 12 个成员名，每个最多 96 个字符。
 
+## 离线复核文件变化
+
+从客户端目录运行以下命令。样例和报告可以在断网时使用，只需包内 Python。
+
+```powershell
+.\compare-manifests.cmd .\examples\review-before.jsonl .\examples\review-after.jsonl
+.\compare-manifests.cmd .\examples\review-before.jsonl .\examples\review-middle.jsonl --format html --output .\review.html
+.\manifest-history.cmd .\examples\review-before.jsonl .\examples\review-middle.jsonl .\examples\review-after.jsonl --format html --output .\timeline.html
+```
+
+第一条命令输出 JSON，首尾没有差异。打开 `review.html` 可看到中间版修改了 `notes.txt`、新增了 `draft.txt`。勾选一项后保存复核副本，再打开副本可继续复核。打开 `timeline.html` 可看到 `notes.txt` 恢复为初版内容，`draft.txt` 只在中间版出现，`readme.txt` 始终未变。
+
+复核自己的资料时，为每个版本生成一份清单，再把清单路径代入上面的命令。各版本应使用相同的采集选项，时间线按从旧到新的顺序传入。把清单写在被扫描目录之外。比较和时间线命令默认输出 JSON，指定 `--format html` 可生成浏览器报告。
+
+```powershell
+.\sample-info.cmd .\my-files --batch --recursive --output .\my-manifest.jsonl
+```
+
 ## 保存本机基准
 
 在已启动模型服务后，从新组装的便携目录运行下列命令。结果包括可见首字时间、总耗时、可用的服务端生成速度及采样峰值。每次使用新文件名。

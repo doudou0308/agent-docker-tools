@@ -57,6 +57,9 @@ def write_launchers(stage):
     for name, script, arguments in (
         ("analyze.cmd", "analyze_offline.py", "%*"),
         ("benchmark.cmd", "benchmark_offline.py", "%*"),
+        ("sample-info.cmd", "sample_info.py", "%*"),
+        ("compare-manifests.cmd", "compare_manifests.py", "%*"),
+        ("manifest-history.cmd", "manifest_history.py", "%*"),
         ("open-ui.cmd", "offline_ui.py", '--workspace "%~dp0examples" %*'),
         ("verify.cmd", "verify_windows_bundle.py", '"%~dp0."'),
     ):
@@ -69,7 +72,7 @@ def write_launchers(stage):
 
 def write_example(stage):
     examples = stage / "examples"
-    examples.mkdir()
+    examples.mkdir(exist_ok=True)
     (examples / "problem.txt").write_text(
         "给定附件 transfer.log，请判断哪条记录显示预期校验值与观察值不同，并列出可核查的依据。\n",
         encoding="utf-8",
