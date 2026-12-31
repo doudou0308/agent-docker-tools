@@ -23,7 +23,7 @@
 | unrar | 分析 | apt，trixie/non-free | `1:7.1.8-1` | CLI | CLI，由调用方控制 | 离线 | dpkg `1:7.2.6-1` |
 | 7zip | 分析 | apt，trixie/main | `25.01+dfsg-1~deb13u2` | CLI | CLI，由调用方控制 | 离线 | dpkg `26.01+dfsg-2` |
 | ffmpeg | 分析 | apt，trixie-security/main | `7:7.1.6-0+deb13u1` | CLI / rexec | rexec 默认 300 秒 | 离线 | dpkg `7:8.1.1-3` |
-| imagemagick | 分析 | apt，trixie-security/main | `8:7.1.1.43+dfsg1-1+deb13u15` | CLI / rexec | rexec 默认 300 秒 | 离线 | dpkg `8:7.1.2.21+dfsg1-1+b1` |
+| imagemagick | 分析 | apt，trixie-security/main | `8:7.1.1.43+dfsg1-1+deb13u16` | CLI / rexec | rexec 默认 300 秒 | 离线 | dpkg `8:7.1.2.21+dfsg1-1+b1` |
 | sox | 分析 | apt，trixie/main | `14.4.2+git20190427-5+b3` | CLI / rexec | rexec 默认 300 秒 | 离线 | dpkg `14.7.1.2+ds1-1` |
 | volatility3 | 分析 | PyPI wheel，独立 Python venv | `2.28.0` | rexec（分析本地内存镜像） | rexec 默认 300 秒 | 离线，需预备匹配的本地符号表 | 快照 131 的 dist-info `2.28.0` |
 | z3-solver | 分析 | PyPI wheel，独立 Python venv | `4.16.0.0` | CLI / Python API | CLI，由调用方控制 | 离线 | 快照 131 的 dist-info `4.16.0.0` |

@@ -90,7 +90,7 @@ RUN set -eu; \
         unrar=1:7.1.8-1 \
         7zip=25.01+dfsg-1~deb13u2 \
         ffmpeg=7:7.1.6-0+deb13u1 \
-        imagemagick=8:7.1.1.43+dfsg1-1+deb13u15 \
+        imagemagick=8:7.1.1.43+dfsg1-1+deb13u16 \
         sox=14.4.2+git20190427-5+b3; \
     rm -rf /var/lib/apt/lists/*
 
