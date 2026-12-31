@@ -65,7 +65,7 @@ class KaliEvidenceTests(unittest.TestCase):
             if label in ("A3", "A4"):
                 expected["reused_from"] = "A1"
             self.assertEqual(record, {**local[label], "kali": expected})
-        report = report_markdown(records, {"summary": "核对", "inferences": [], "checks": []})
+        report = report_markdown(records, {"summary": {"text": "核对", "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []})
         self.assertEqual(report.count('"reused_from": "A1"'), 2)
 
         fresh = collect_samples([copy], kali=True)

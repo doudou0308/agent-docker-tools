@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from time import monotonic, sleep
 
 ROOT = Path(__file__).resolve().parent
 RUNTIME = ROOT / "runtime"
@@ -138,9 +139,7 @@ def get_port():
     return port
 
 
-def start():
-    port = get_port()
-    state = ROOT / "state" / str(port)
+def server_command(port, state):
     r = RUNTIME
     ctl = r / "control"
     engine = r / "engine"
@@ -164,13 +163,70 @@ def start():
                fit_max_tokens=True, codex_compaction_cache=True, backend="cuda", engine_silence_s=600)
     config = state / "server.json"
     config.write_text(json.dumps(cfg, default=str, indent=2), encoding="utf-8")
-    subprocess.run([ctl / "python/python.exe", "-B", "-m", "serve.server", "--engine", "strata",
-                    "--config", config, "--host", "127.0.0.1", "--port", str(port), "--lazy",
-                    "--idle-unload", "300"], cwd=ctl, env={**os.environ, **env}, check=True)
+    command = [ctl / "python/python.exe", "-B", "-m", "serve.server", "--engine", "strata",
+               "--config", config, "--host", "127.0.0.1", "--port", str(port), "--lazy",
+               "--idle-unload", "300", "--offline"]
+    return command, ctl, {**os.environ, **env}
 
 
-def request(path, body=None):
-    conn = http.client.HTTPConnection("127.0.0.1", get_port(), timeout=300)
+def start():
+    port = get_port()
+    command, cwd, env = server_command(port, ROOT / "state" / str(port))
+    subprocess.run(command, cwd=cwd, env=env, check=True)
+
+
+def wait_for_ready(process, ready_path, deadline):
+    while monotonic() < deadline:
+        code = process.poll()
+        if code is not None:
+            raise ValueError(f"Startup probe process exited before readiness (exit {code}).")
+        try:
+            info = json.loads(ready_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            sleep(0.05)
+            continue
+        if (not isinstance(info, dict) or info.get("pid") != process.pid
+                or info.get("bound_host") != "127.0.0.1"
+                or type(info.get("bound_port")) is not int or not 1 <= info["bound_port"] <= 65535
+                or info.get("model_id") != MODEL or info.get("api_state") != "ready"
+                or info.get("model_state") != "unloaded"):
+            raise ValueError("Startup readiness record does not identify the unloaded probe process.")
+        return info
+    raise ValueError("Startup probe timed out waiting for the local API.")
+
+
+def measure_start():
+    with tempfile.TemporaryDirectory(prefix="qwen4-startup-") as directory:
+        state = Path(directory)
+        command, cwd, env = server_command(0, state)
+        ready_path = state / "ready.json"
+        command.extend(["--ready-file", ready_path])
+        output = state / "startup.log"
+        with output.open("wb") as log:
+            started = monotonic()
+            process = subprocess.Popen(command, cwd=cwd, env=env, stdout=log,
+                                       stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
+            try:
+                info = wait_for_ready(process, ready_path, started + 30)
+                elapsed = monotonic() - started
+                models = request("models", port=info["bound_port"], timeout=2)
+                if MODEL not in [entry["id"] for entry in models["data"]]:
+                    raise ValueError("Startup probe API did not report the expected model.")
+            except (OSError, ValueError, http.client.HTTPException):
+                log.flush()
+                with output.open("rb") as reader:
+                    reader.seek(max(0, output.stat().st_size - 4096))
+                    print(reader.read().decode("utf-8", errors="replace"), file=sys.stderr)
+                raise
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                process.wait()
+        print(f"Startup ready in {elapsed:.3f} s (127.0.0.1:{info['bound_port']}, model unloaded, Strata offline mode).")
+
+
+def request(path, body=None, *, port=None, timeout=300):
+    conn = http.client.HTTPConnection("127.0.0.1", get_port() if port is None else port, timeout=timeout)
     try:
         conn.request("POST" if body else "GET", "/v1/" + path, json.dumps(body) if body else None,
                      {"Content-Type": "application/json"})
@@ -269,11 +325,19 @@ def check_capabilities():
 
 if __name__ == "__main__":
     actions = {"prepare": prepare, "verify": verify, "start": start, "check": check,
-               "check-capabilities": check_capabilities}
+               "check-capabilities": check_capabilities, "measure-start": measure_start}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=actions)
     try:
-        actions[parser.parse_args().action]()
+        action = parser.parse_args().action
+        runtime_override = os.environ.get("QWEN4_RUNTIME")
+        if runtime_override:
+            if action == "prepare":
+                parser.error("QWEN4_RUNTIME points to a prepared runtime. Unset it for prepare.")
+            RUNTIME = Path(runtime_override).resolve(strict=True)
+            if not RUNTIME.is_dir():
+                raise ValueError("QWEN4_RUNTIME must be a directory.")
+        actions[action]()
     except (OSError, ValueError, KeyError, IndexError, subprocess.CalledProcessError, http.client.HTTPException) as exc:
         sys.exit(f"Model error: {exc}")
     except KeyboardInterrupt:

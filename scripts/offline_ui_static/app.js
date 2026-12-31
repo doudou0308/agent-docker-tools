@@ -13,6 +13,7 @@ let promptLimit = 4096;
 let busy = false;
 let closed = true;
 let currentReport = "";
+let currentEvidence = null;
 
 async function api(endpoint, body) {
   const request = { headers: { "X-ADT-Session": sessionKey } };
@@ -105,6 +106,8 @@ async function loadWorkspace() {
 
 function displayReport(data) {
   currentReport = data.report;
+  currentEvidence = data.evidence;
+  $("save-evidence").disabled = false;
   const report = $("report");
   report.replaceChildren();
   const content = document.createDocumentFragment();
@@ -151,7 +154,7 @@ function displayReport(data) {
   $("placeholder").hidden = true;
   $("elapsed").classList.toggle("partial", data.partial);
   $("elapsed").textContent = `用时 ${data.seconds.toFixed(1)} 秒 · ${data.partial
-    ? "部分材料无法读取或复核，请查阅缺失信息。" : "分析完成"}`;
+    ? (data.modelFailed ? "模型分析失败，已生成静态部分报告。" : "部分材料无法读取或复核，请查阅缺失信息。") : "分析完成"}`;
   if (matchMedia("(max-width: 800px)").matches) $("result-title").scrollIntoView();
   $("copy").disabled = false;
   $("save").disabled = false;
@@ -249,13 +252,23 @@ $("copy").addEventListener("click", async () => {
   }
 });
 
-$("save").addEventListener("click", () => {
-  const url = URL.createObjectURL(new Blob([currentReport + "\n"], { type: "text/markdown;charset=utf-8" }));
+function download(content, filename, type) {
+  const url = URL.createObjectURL(new Blob([content + "\n"], { type }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "offline-analysis.md";
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+$("save").addEventListener("click", () => {
+  download(currentReport, "offline-analysis.md", "text/markdown;charset=utf-8");
+});
+
+$("save-evidence").addEventListener("click", () => {
+  if (currentEvidence !== null) {
+    download(JSON.stringify(currentEvidence, null, 2), "offline-analysis.evidence.json", "application/json");
+  }
 });
 
 $("quit").addEventListener("click", async () => {

@@ -187,10 +187,11 @@ class AppHandler(BaseHTTPRequestHandler):
             if evidence.strip():
                 records["E1"] = client.text_record("补充线索", evidence.encode("utf-8"))
             records.update(client.collect_samples(paths, kali=True) if kali else client.collect_samples(paths))
-            report = client.run_analysis(records)
-            partial = client.has_partial_evidence(records)
+            report, model_error = client.run_analysis(records)
+            partial = model_error is not None or client.has_partial_evidence(records)
             self.send_json(200, {"report": report, "seconds": round(monotonic() - start, 1),
-                                 "partial": partial})
+                                 "partial": partial, "modelFailed": model_error is not None,
+                                 "evidence": client.evidence_manifest(records)})
         finally:
             self.server.run_lock.release()
 

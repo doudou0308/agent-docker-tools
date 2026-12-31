@@ -36,6 +36,7 @@ class StreamTimingTests(unittest.TestCase):
         with patch("scripts.benchmark_offline.monotonic", side_effect=[2.5, 4.0]):
             result = process_stream(stream, 2.0)
         self.assertEqual(result["first_text_s"], 0.5)
+        self.assertEqual(result["content_chunks"], 1)
         self.assertEqual(result["total_s"], 2.0)
         self.assertEqual(result["text"], "ok")
         self.assertEqual(result["server_tokens_s"], 32)

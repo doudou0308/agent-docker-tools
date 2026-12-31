@@ -1,4 +1,6 @@
 import hashlib
+from contextlib import redirect_stderr
+from io import StringIO
 import json
 import os
 from socket import timeout as SocketTimeout
@@ -13,6 +15,15 @@ from scripts.analyze_offline import (
     read_text, report_markdown, request_json,
 )
 from scripts.sample_info import inspect_sample, write_report
+
+
+def analysis_reply(summary, *, inferences=(), checks=()):
+    result = {
+        "summary": {"text": summary, "evidence_refs": ["P1.text"]},
+        "inferences": list(inferences),
+        "checks": list(checks),
+    }
+    return {"choices": [{"message": {"content": json.dumps(result)}, "finish_reason": "stop"}]}
 
 
 class OfflineEvidenceTests(unittest.TestCase):
@@ -50,7 +61,7 @@ class OfflineEvidenceTests(unittest.TestCase):
     def test_structured_output_failure_retries_once_and_validates(self):
         records = {"P1": {"name": "题面", "text": "核对两条记录。"}}
         diagnostic = {}
-        expected = {"summary": "对照", "inferences": [], "checks": []}
+        expected = {"summary": {"text": "对照", "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []}
         reply = {"choices": [{"message": {"content": json.dumps(expected)}, "finish_reason": "stop"}]}
         with mock.patch("scripts.analyze_offline.HTTPConnection") as http:
             failure, success = mock.Mock(status=502), mock.Mock(status=200)
@@ -94,13 +105,52 @@ class OfflineEvidenceTests(unittest.TestCase):
         for raw, escaped in (("---", r"\---"), ("- item", r"\- item"), ("- - -", r"\- - -"),
                              ("1. item", r"1\. item"), ("===", r"\===")):
             with self.subTest(raw=raw):
-                report = report_markdown({}, {"summary": raw, "inferences": [], "checks": []})
-                self.assertIn("\n\n" + escaped + "\n\n", report)
+                report = report_markdown({}, {"summary": {"text": raw, "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []})
+                self.assertIn("\n\n" + escaped + "（证据：`P1.text`）\n\n", report)
 
-    def test_unknown_references_are_marked(self):
-        records = {"P1": {"name": "题面", "text": "内容"}}
-        report = report_markdown(records, {"summary": "P1", "inferences": ["E1、A3"], "checks": []})
-        self.assertIn("未提供的材料编号 A3、E1", report)
+    def test_model_cannot_cite_unknown_records_or_fields(self):
+        records = {"P1": {"name": "problem.txt", "text": "读取附件。"}, "A1": {"name": "a.bin", "signature": None}}
+        for ref in ("A2.name", "A1.sha256", "A1.signature"):
+            check = {"text": "核对附件", "evidence_refs": [ref]}
+            with self.subTest(ref=ref), mock.patch(
+                "scripts.analyze_offline.request_json", return_value=analysis_reply("初读", checks=[check])
+            ), self.assertRaisesRegex(RuntimeError, "不存在或无值"):
+                analyze(records)
+
+    def test_cli_keeps_evidence_and_partial_report_when_model_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            problem = root / "problem.txt"
+            problem.write_text("核对附件格式。", encoding="utf-8")
+            sample = root / "attached.bin"
+            sample.write_bytes(b"MZ\x00\x01")
+            output = root / "report.md"
+            evidence = root / "report.evidence.json"
+            args = ["--problem", str(problem), "--sample", str(sample), "--output", str(output)]
+
+            def fail_after_evidence_is_saved(body):
+                records = json.loads(body["messages"][1]["content"])
+                self.assertEqual(json.loads(evidence.read_text(encoding="utf-8")),
+                                 {"schema_version": 1, "records": records})
+                raise RuntimeError("本地推理服务超时")
+
+            with mock.patch("scripts.analyze_offline.request_json", side_effect=fail_after_evidence_is_saved):
+                with redirect_stderr(StringIO()):
+                    self.assertEqual(main(args), 3)
+            report = output.read_text(encoding="utf-8")
+            self.assertIn("本地推理服务超时", report)
+            self.assertIn("模型未提供推断", report)
+            self.assertIn(hashlib.sha256(sample.read_bytes()).hexdigest(), report)
+
+            original = evidence.read_bytes()
+            output.unlink()
+            with mock.patch("scripts.analyze_offline.request_json") as request:
+                with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as rejected:
+                    main(args)
+                self.assertEqual(rejected.exception.code, 1)
+                request.assert_not_called()
+            self.assertEqual(evidence.read_bytes(), original)
+            self.assertFalse(output.exists())
 
     def test_cli_preserves_partial_report_and_never_overwrites_it(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -110,7 +160,7 @@ class OfflineEvidenceTests(unittest.TestCase):
             output = root / "报告.md"
             args = ["--problem", str(problem), "--sample", str(root / "absent"), "--output", str(output)]
             with mock.patch("scripts.analyze_offline.analyze", return_value={
-                "summary": "初读", "inferences": [], "checks": []
+                "summary": {"text": "初读", "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []
             }) as model:
                 self.assertEqual(main(args), 3)
                 original = output.read_bytes()
@@ -132,7 +182,7 @@ class OfflineEvidenceTests(unittest.TestCase):
             elf.write_bytes(content)
 
             records = collect_evidence(problem, [elf, root / "missing.bin"], None)
-            report = report_markdown(records, {"summary": "初读", "inferences": [], "checks": []})
+            report = report_markdown(records, {"summary": {"text": "初读", "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []})
 
             self.assertNotIn("header_hex", inspect_sample(elf))
             self.assertEqual(records["A1"]["sha256"], hashlib.sha256(content).hexdigest())
@@ -156,7 +206,7 @@ class OfflineEvidenceTests(unittest.TestCase):
             "A1": {"name": "附件.txt", "text_preview": "节选", "text_truncated": True},
             "E1": {"name": "线索.txt", "text": "全文", "truncated": False},
         }
-        report = report_markdown(records, {"summary": "初读", "inferences": [], "checks": []})
+        report = report_markdown(records, {"summary": {"text": "初读", "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []})
         missing = report.partition("## 待验证的推断与缺失信息")[2]
         self.assertIn("P1 题面.txt 的文本仅展示节选", missing)
         self.assertIn("A1 附件.txt 的文本仅展示节选", missing)
@@ -164,7 +214,7 @@ class OfflineEvidenceTests(unittest.TestCase):
 
     def test_report_includes_model_diagnostics_and_length_error(self):
         records = {"P1": {"name": "problem.txt", "text": "读取 ELF 头。", "truncated": False}}
-        report = report_markdown(records, {"summary": "初读", "inferences": [], "checks": []}, {
+        report = report_markdown(records, {"summary": {"text": "初读", "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []}, {
             "finish_reason": "stop", "input_tokens": 100, "output_tokens": 50,
             "elapsed_seconds": 1.25, "requested_max_tokens": 640,
         })
@@ -186,7 +236,7 @@ class OfflineEvidenceTests(unittest.TestCase):
         self.assertIn("finish_reason=length", str(raised.exception))
         self.assertIn("输入 100 tokens", str(raised.exception))
         self.assertIn("输出 640 tokens", str(raised.exception))
-        self.assertIn("max_tokens=640", str(raised.exception))
+        self.assertIn("max_tokens=960", str(raised.exception))
 
     def test_report_publication_preserves_existing_file(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -200,7 +250,7 @@ class OfflineEvidenceTests(unittest.TestCase):
     def test_server_timings_are_optional_and_separate_from_request_time(self):
         records = {"P1": {"name": "中文.txt", "text": "标签 <sample>", "truncated": False}}
         reply = {
-            "choices": [{"message": {"content": '{"summary":"初读","inferences":[],"checks":[]}'},
+            "choices": [{"message": {"content": '{"summary":{"text":"初读","evidence_refs":["P1.text"]},"inferences":[],"checks":[]}'},
                          "finish_reason": "stop"}],
             "timings": {"prompt_ms": 500, "predicted_ms": 250.5, "predicted_per_second": 32.2,
                         "cache_n": 0},
@@ -217,7 +267,7 @@ class OfflineEvidenceTests(unittest.TestCase):
 
             del reply["timings"]
             diagnostic = {}
-            result = analyze({}, diagnostic)
+            result = analyze(records, diagnostic)
             self.assertNotIn("服务端计时", report_markdown({}, result, diagnostic))
 
     def test_custom_port_only_changes_the_loopback_port(self):

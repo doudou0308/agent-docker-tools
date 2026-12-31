@@ -44,6 +44,7 @@ class WindowsBundleTests(unittest.TestCase):
         self.assertIn("..\\scripts", (copied / "python/python314._pth").read_text().splitlines())
         for cmd, target in (("analyze", "analyze_offline"), ("open-ui", "offline_ui"),
                             ("verify", "verify_windows_bundle"), ("benchmark", "benchmark_offline"),
+                            ("acceptance", "offline_acceptance"),
                             ("sample-info", "sample_info"), ("compare-manifests", "compare_manifests"),
                             ("manifest-history", "manifest_history")):
             launch = (copied / (cmd + ".cmd")).read_bytes()
@@ -106,7 +107,7 @@ class WindowsBundleTests(unittest.TestCase):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 requests.append((self.path, body))
-                analysis = {"summary": "核对题面 P1", "inferences": [], "checks": []}
+                analysis = {"summary": {"text": "核对题面", "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []}
                 data = json.dumps({"choices": [{
                     "finish_reason": "stop", "message": {"content": json.dumps(analysis)},
                 }]}).encode()
@@ -145,6 +146,8 @@ class WindowsBundleTests(unittest.TestCase):
                         self.assertEqual(body["model"], client.MODEL_ID)
                         self.assertFalse(body["stream"])
                         records = json.loads(body["messages"][1]["content"])
+                        snapshot = json.loads(report.with_suffix(".evidence.json").read_text(encoding="utf-8"))
+                        self.assertEqual(snapshot["records"], records)
                         if sample is None:
                             self.assertEqual(list(records), ["P1"])
                         elif code == 3:
@@ -170,7 +173,7 @@ class WindowsBundleTests(unittest.TestCase):
         wanted = {
             "LICENSE", "scripts/analyze_offline.py", "scripts/kali_evidence.py",
             "scripts/offline_ui.py", "scripts/sample_info.py", "scripts/verify_windows_bundle.py",
-            "scripts/benchmark_offline.py",
+            "scripts/benchmark_offline.py", "scripts/offline_acceptance.py",
             "scripts/offline_ui_static/index.html", "scripts/offline_ui_static/app.js",
             "scripts/offline_ui_static/app.css",
             "scripts/compare_manifests.py", "scripts/manifest_review.html",
@@ -188,7 +191,8 @@ class WindowsBundleTests(unittest.TestCase):
         self.assertEqual(files, wanted | {"python/" + name for name in PYTHON_FILES} | {
             "analyze.cmd", "verify.cmd", "open-ui.cmd", "benchmark.cmd", "README.md", "SOURCES.json", MANIFEST,
             "sample-info.cmd", "compare-manifests.cmd", "manifest-history.cmd",
-            "examples/transfer.log", "examples/problem.txt",
+            "examples/transfer.log", "examples/problem.txt", "examples/topic.txt", "examples/binary.txt",
+            "examples/header.elf", "acceptance.cmd",
         })
         extra = self.output / "scripts/extra.py"
         extra.touch()
