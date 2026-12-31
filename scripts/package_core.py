@@ -43,6 +43,7 @@ FILES = {
     "scripts/manifest_history.py": "scripts/manifest_history.py",
     "scripts/manifest_history.html": "scripts/manifest_history.html",
     "scripts/report_mcp.py": "scripts/report_mcp.py",
+    "scripts/static_gateway.py": "scripts/static_gateway.py",
     "scripts/sample_bundle.py": "scripts/sample_bundle.py",
     "scripts/sample_info.py": "scripts/sample_info.py",
 }

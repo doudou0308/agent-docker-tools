@@ -436,13 +436,13 @@ jobs:
         run: |
           docker build --progress plain --file Dockerfile.ctf \
             --build-arg CORE_IMAGE="$CORE_IMAGE" --tag adt-ctf-default-ci:local .
-      - name: Default profile stays at 19 entries with empty gated layers
+      - name: Default profile stays at 18 entries with empty gated layers
         run: |
           docker run --rm -e ADT_CTF_PROFILE=1 -e ADT_CTF_OFFENSIVE=0 -e ADT_CTF_R2=0 \
             --entrypoint sh adt-ctf-default-ci:local -c '
           set -eu
           test "$(adt-tools list | grep -c ""id"")" -eq 12
-          test "$(ctf-tools list | grep -c ""id"")" -eq 7
+          test "$(ctf-tools list | grep -c ""id"")" -eq 6
           '
           docker history --format '{{.Size}}' adt-ctf-default-ci:local | head -2 | grep -qx '0B'
           docker history --format '{{.Size}}' adt-ctf-default-ci:local | head -3 | grep -qx '0B'
@@ -529,7 +529,7 @@ jobs:
         run: python3 scripts/ctf_smoke.py --level cli
       - name: Default profile smoke (mcp)
         run: python3 scripts/ctf_smoke.py --level mcp
-      - name: Isolation and 19 entries
+      - name: Isolation and 18 entries
         run: |
           python3 - <<'PYTHON'
           import json
@@ -546,8 +546,8 @@ jobs:
           core = json.loads(output("docker", "exec", "agent-docker-tools", "adt-tools", "list"))
           ctf = json.loads(output("docker", "exec", "agent-docker-tools", "ctf-tools", "list"))
           assert len(core) == 12, len(core)
-          assert len(ctf) == 7, len(ctf)
-          print("entries=19 networks=isolated")
+          assert len(ctf) == 6, len(ctf)
+          print("entries=18 networks=isolated")
           PYTHON
       - name: Restore off and stop the profile
         if: always()

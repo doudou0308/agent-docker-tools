@@ -306,6 +306,21 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 
 如果 DSH 跑在 Windows、Docker 跑在 Kali 虚拟机上，SSH 隧道用于 GhidraMCP 的 SSE 连接。运行在 Windows 的 `adt-reports` 读取 Windows 上的样本与报告，通过 SSH 启动的 `adt-toolbox` 读取 Kali 上的样本。容器状态应在 Kali 上查询。目录覆盖和 JSONL 审计参数见[核心版说明](core-release.md#通过-stdio-调用样本报告)。
 
+### 带宿主审计的禁网静态检查
+
+在本地 Docker 所在的机器上，准备项目核心镜像 `agent-docker-tools:local`。扩展的图片、归档签名和 ELF 加固检查使用 `adt-ctf:local`。选择未挂载给容器的审计文件位置，确保其上级目录已存在。以下示例将审计文件放在仓库根目录。
+
+```sh
+python3 scripts/report_mcp.py --audit-log ./tool-audit.jsonl --run-static file_type warmup.bin
+python3 scripts/report_mcp.py --audit-log ./tool-audit.jsonl --static-tools
+```
+
+第二条命令可用作 stdio 启动配置，随后调用 `adt_run_static`，参数为 `{"request":{"tool_id":"file_type","sample":"warmup.bin"}}`。请求只接收工具 ID 和一条样本相对路径。网关拒绝额外字段、目录穿越、符号链接和非普通文件，校验失败时不启动容器。
+
+每次通过网关的检查使用本地 Docker 套接字和一次性容器，启用 `--network=none`、只读根和只读样本挂载。`zsteg_check` 的临时文件使用专用的 16 MiB 内存目录，目录禁止执行，随容器移除。镜像必须事先准备。Linux 接口使用 `/var/run/docker.sock`，Windows 接口使用 Docker Engine 的标准命名管道。直接运行 `adt-tools` 或 `ctf-tools` 时，容器网络由部署配置决定。
+
+宿主 JSONL 以追加方式写入。拒绝事件保存规则编号，允许事件在子进程启动前写入，完成事件保存耗时、退出状态和截断标记。有输出预览时，`captured_output_sha256` 对应返回的 UTF-8 预览。日志字段不含路径、参数值或预览内容。CLI 返回 `2` 表示策略拒绝，`1` 表示运行失败或输出不完整。
+
 ## 五档对照
 
 首次使用建议选 `core`。需要检查固件、图片或 Android 字节码时，再看 [CTF 默认分析档](ctf-profile.md#启用默认分析档)。后三行分别是基于 `default` 单独增加一层的测量值。
@@ -313,10 +328,10 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 | 档位 | 工具 ID 数 | Kali VM 解压体积（字节） | CI 压缩体积（字节） |
 | --- | ---: | ---: | ---: |
 | core | 12 | 1,566,875,237 | 878,044,948 |
-| default | 19 | 3,955,128,755 | 1,664,050,758 |
-| r2 | 19 | 3,999,966,797 | 1,676,700,893 |
-| offensive | 33 | 4,953,589,120 | 2,046,143,264 |
-| dev | 19 | 4,791,739,097 | 1,910,217,288 |
+| default | 18 | 3,955,128,755 | 1,664,050,758 |
+| r2 | 18 | 3,999,966,797 | 1,676,700,893 |
+| offensive | 32 | 4,953,589,120 | 2,046,143,264 |
+| dev | 18 | 4,791,739,097 | 1,910,217,288 |
 
 工具 ID 数合计核心索引和 CTF 索引，纯 CLI 工具不计入。`adt-tools list` 始终只列核心索引。比较体积请使用同一列。[层数与测量来源](ctf-profile.md#v4-五档体积) · [工具与版本](ctf-tools-inventory.md)
 

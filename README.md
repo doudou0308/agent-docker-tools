@@ -117,6 +117,8 @@ docker compose exec -T agent adt-tools run file_type warmup.bin
 | `adt_run_tool` | `{"tool_id":"file_type","sample":"warmup.bin"}` |
 | `ctf_run_tool` | `{"tool_id":"pngcheck","args":["warmup.bin"]}` |
 
+需要为本机静态检查写宿主审计时，可使用 [禁网静态检查入口](docs/usage.md#带宿主审计的禁网静态检查)。
+
 ## 赛中工作流
 
 📋 赛前完成步骤 0，每道题重复步骤 1 到 6。用[快速开始](#快速开始)里的 PNG 演练，将图片复制为 `demo.bin`，再按文件内容核对格式和尺寸。在 Linux Docker 主机的仓库根目录执行下文命令。
@@ -159,7 +161,7 @@ ADT_CTF_NET=off docker compose -f docker-compose.yml -f compose.ctf.yml up -d --
 docker compose -f docker-compose.yml -f compose.ctf.yml exec -T agent ctf-tools list
 ```
 
-核对两份索引。`adt-tools list` 只列 12 个核心 ID。叠加默认分析档后，用 `ctf_list_tools` 或上面的 `ctf-tools list` 查看 7 个扩展 ID，合计 19 个。检查所需条目的 `available` 是否为 `true`。
+核对两份索引。`adt-tools list` 只列 12 个核心 ID。叠加默认分析档后，用 `ctf_list_tools` 或上面的 `ctf-tools list` 查看 6 个扩展 ID，合计 18 个。检查所需条目的 `available` 是否为 `true`。
 
 ### 0x01 把附件放进只读目录
 

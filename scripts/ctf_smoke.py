@@ -23,7 +23,6 @@ SYNC_CASES = {"binwalk_scan", "pngcheck", "zsteg_check", "checksec"}
 WIRING_EXPECTATIONS = {
     "ropgadget_scan": (1, "[Error] Binary format not supported"),
     "ropper_search": (0, "Please report this error on https://github.com/sashs/ropper"),
-    "one_gadget": (1, "[OneGadget] ArgumentError: Not an ELF file, expected glibc as input"),
 }
 
 
@@ -92,9 +91,9 @@ def entry_ids(entries):
 
 
 def check_registry(core, profile):
-    require(len(core) == 12 and len(profile) == 7 and core.isdisjoint(profile), "Expected 12 + 7 default IDs")
+    require(len(core) == 12 and len(profile) == 6 and core.isdisjoint(profile), "Expected 12 + 6 default IDs")
     require(SYNC_CASES <= profile, "Offline fixture tools are missing")
-    print("Default index: 12 core + 7 profile IDs", flush=True)
+    print("Default index: 12 core + 6 profile IDs", flush=True)
 
 
 def check_step9_cli_presence(dev):
@@ -181,10 +180,15 @@ async def sync_smoke(client):
 
 
 def load_ctf_tools():
-    spec = importlib.util.spec_from_file_location("ctf_tools", "/usr/local/lib/adt-ctf/ctf_tools.py")
+    path = Path("/usr/local/lib/adt-ctf/ctf_tools.py")
+    spec = importlib.util.spec_from_file_location("ctf_tools", path)
     backend = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = backend
-    spec.loader.exec_module(backend)
+    sys.path.insert(0, str(path.parent))
+    try:
+        spec.loader.exec_module(backend)
+    finally:
+        sys.path.pop(0)
     return backend
 
 
@@ -250,11 +254,12 @@ def timeout_smoke():
     backend = load_ctf_tools()
     require(backend.SYNC_TIMEOUT == 15, "Unexpected sync timeout configuration")
     fixture = backend._tool(
-        "sleep-fixture", "Inert timeout fixture",
-        (sys.executable, "-c", "import time; time.sleep(21)"), "sync",
+        "pngcheck", "Inert timeout fixture",
+        (sys.executable, "-c", "import time; time.sleep(21)"), "sync", True,
     )
     started = time.monotonic()
-    result = backend._run_sync(fixture, [])
+    with patch.dict(backend.TOOLS, {"pngcheck": fixture}):
+        result = asyncio.run(backend._run_sync("pngcheck", ["tiny.png"]))
     elapsed = time.monotonic() - started
     require(
         result.get("timed_out") is True and result.get("exit_code") != 0 and result.get("output") == "",
@@ -318,22 +323,7 @@ async def wiring_smoke(params):
             async with stdio_client(case) as (read, write), ClientSession(read, write) as client:
                 await client.initialize()
                 try:
-                    if tool != "one_gadget":
-                        await wiring_job(client, tool, sample)
-                        continue
-                    reply = await mcp_result(client, "ctf_run_tool", {"tool_id": tool, "args": [sample]})
-                    lines = [line for line in reply.get("output", "").splitlines() if line.strip()]
-                    exit_code = reply.get("exit_code")
-                    record = {
-                        "tool": tool, "fixture": sample, "exit_code": exit_code,
-                        "first_output_line": lines[0] if lines else "",
-                    }
-                    print("WIRING " + json.dumps(record, ensure_ascii=True), flush=True)
-                    require(
-                        not reply.get("timed_out") and not reply.get("truncated"),
-                        f"{tool}: expected complete synchronous error output",
-                    )
-                    require_wiring_diagnostic(tool, record)
+                    await wiring_job(client, tool, sample)
                 except RuntimeError as error:
                     failures.append(str(error))
     require(not failures, "\n".join(failures))

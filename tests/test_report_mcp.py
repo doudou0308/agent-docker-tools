@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,38 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(importlib.util.find_spec("mcp"), "MCP SDK is needed for the stdio smoke test")
 class ReportMcpTests(unittest.TestCase):
+    def test_static_cli_and_mcp_enforce_same_policy(self):
+        asyncio.run(self.check_static_policy())
+
+    async def check_static_policy(self):
+        from mcp import ClientSession, StdioServerParameters
+        from mcp.client.stdio import stdio_client
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "samples").mkdir()
+            (root / "reports").mkdir()
+            log = root / "audit.jsonl"
+            args = [str(ROOT / "scripts" / "report_mcp.py"), "--samples-dir", str(root / "samples"),
+                    "--reports-dir", str(root / "reports"), "--audit-log", str(log)]
+            cli = subprocess.run([sys.executable, *args, "--run-static", "file_type", "../outside.txt"],
+                                 capture_output=True, check=False, timeout=10)
+            self.assertEqual(cli.returncode, 2)
+            self.assertEqual(json.loads(cli.stdout)["policy_reason"], "invalid_sample")
+            params = StdioServerParameters(command=sys.executable, args=[*args, "--static-tools"])
+            async with stdio_client(params) as (read, write), ClientSession(read, write) as client:
+                await client.initialize()
+                model = next(tool for tool in (await client.list_tools()).tools if tool.name == "adt_run_static")
+                self.assertFalse(model.annotations.readOnlyHint)
+                reply = await client.call_tool("adt_run_static", {
+                    "request": {"tool_id": "file_type", "sample": "../outside.txt"},
+                })
+                self.assertFalse(reply.isError)
+                self.assertEqual(reply.structuredContent["policy_reason"], "invalid_sample")
+            events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([event["reason"] for event in events], ["invalid_sample", "invalid_sample"])
+            self.assertNotIn("outside.txt", log.read_text(encoding="utf-8"))
+
     def test_stdio_reports_only_files_inside_samples(self):
         asyncio.run(self.check_stdio())
 
