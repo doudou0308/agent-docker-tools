@@ -73,6 +73,7 @@ class CorePackageTests(unittest.TestCase):
             "scripts/manifest_history.py",
             "scripts/manifest_history.html",
             "scripts/report_mcp.py",
+            "scripts/static_gateway.py",
             "scripts/sample_bundle.py",
             "scripts/sample_info.py",
         }

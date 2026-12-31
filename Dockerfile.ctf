@@ -90,7 +90,7 @@ RUN set -eu; \
         unrar=1:7.1.8-1 \
         7zip=25.01+dfsg-1~deb13u2 \
         ffmpeg=7:7.1.6-0+deb13u1 \
-        imagemagick=8:7.1.1.43+dfsg1-1+deb13u15 \
+        imagemagick=8:7.1.1.43+dfsg1-1+deb13u16 \
         sox=14.4.2+git20190427-5+b3; \
     rm -rf /var/lib/apt/lists/*
 
@@ -197,7 +197,8 @@ RUN set -eu; \
 # 层 7：CTF MCP 入口与后台任务治理（Step 4）
 COPY --chmod=0755 docker/ctf/ctf_tools.py /usr/local/lib/adt-ctf/ctf_tools.py
 COPY --chmod=0755 docker/adt_tools.py /usr/local/bin/adt-tools
-RUN ln -sf /usr/local/lib/adt-ctf/ctf_tools.py /usr/local/bin/ctf-tools
+RUN ln -sf /usr/local/lib/adt-ctf/ctf_tools.py /usr/local/bin/ctf-tools && \
+    ln -sf /usr/local/bin/adt-tools /usr/local/lib/adt-ctf/adt_tools.py
 
 ENV PATH=/opt/venvs/pwn/bin:/opt/venvs/analysis/bin:${PATH}
 

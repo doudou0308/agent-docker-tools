@@ -17,14 +17,17 @@ from functools import wraps
 from heapq import nsmallest
 from pathlib import Path
 from threading import Lock
+from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 if __package__:
     from .sample_info import inspect_sample, open_sample
+    from .static_gateway import run_static
 else:
     from sample_info import inspect_sample, open_sample
+    from static_gateway import run_static
 
 
 REPORT_LIMIT = 32768
@@ -127,11 +130,19 @@ def read_report(root, path, offset=0, revision=None, *, max_bytes=REPORT_LIMIT):
 
 
 def create_server(samples: Path, reports: Path = ROOT / "ctf-solutions",
-                  container: str = "agent-docker-tools", audit=None) -> FastMCP:
+                  container: str = "agent-docker-tools", audit=None, *, static_tools=False) -> FastMCP:
     samples, reports = samples.resolve(), reports.resolve()
     container_name(container)
     server = FastMCP("agent-docker-tools-reports")
     audit_lock = Lock()
+    if static_tools:
+        if audit is None:
+            raise ValueError("static tools require a host audit log")
+
+        @server.tool(annotations=ToolAnnotations(readOnlyHint=False, openWorldHint=False))
+        def adt_run_static(request: dict[str, Any]) -> dict[str, Any]:
+            """Run a static sample check in a networkless container. Supply only tool_id and sample."""
+            return run_static(request, samples, audit, audit_lock)
 
     def record(tool):
         if audit is None:
@@ -282,7 +293,12 @@ if __name__ == "__main__":
     parser.add_argument("--container", default=os.environ.get("ADT_CONTAINER") or "agent-docker-tools",
                         help="container queried by adt_status")
     parser.add_argument("--audit-log", type=Path, help="optional host-only JSONL audit path")
+    parser.add_argument("--static-tools", action="store_true", help="enable the audited offline static tool")
+    parser.add_argument("--run-static", nargs=2, metavar=("TOOL", "SAMPLE"),
+                        help="run one audited offline static check and print JSON")
     args = parser.parse_args()
+    if (args.static_tools or args.run_static) and not args.audit_log:
+        parser.error("static tools require --audit-log outside samples and reports")
     try:
         container_name(args.container)
     except ValueError as error:
@@ -294,4 +310,12 @@ if __name__ == "__main__":
         parser.error("--audit-log must be outside the samples and reports directories")
     audit_context = args.audit_log.open("a", encoding="utf-8") if args.audit_log else nullcontext()
     with audit_context as audit:
-        create_server(args.samples_dir, args.reports_dir, args.container, audit).run(transport="stdio")
+        if args.run_static:
+            tool_id, sample = args.run_static
+            result = run_static({"tool_id": tool_id, "sample": sample}, args.samples_dir.resolve(), audit, Lock())
+            print(json.dumps(result, ensure_ascii=True))
+            sys.exit(2 if "policy_reason" in result else int(
+                "error" in result or bool(result.get("exit_code")) or result.get("timed_out") or result.get("truncated")
+            ))
+        create_server(args.samples_dir, args.reports_dir, args.container, audit,
+                      static_tools=args.static_tools).run(transport="stdio")

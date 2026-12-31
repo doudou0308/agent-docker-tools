@@ -16,6 +16,7 @@ Design rules:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -28,13 +29,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from adt_tools import open_input, run_native
+
 JOB_DIR = Path(os.environ.get("ADT_CTF_JOB_DIR", "/tmp/adt-ctf-jobs"))
 JOB_MAX = int(os.environ.get("ADT_CTF_JOB_MAX", "1"))
 JOB_TIMEOUT = int(os.environ.get("ADT_CTF_JOB_TIMEOUT", "900"))
 JOB_KEEP = 5
 
 SYNC_TIMEOUT = 15
-SYNC_LIMIT = 32 * 1024
 STATUS_LIMIT = 8 * 1024
 RESULT_PAGE = 32 * 1024
 
@@ -60,11 +62,10 @@ def _tool(tool_id, purpose, argv, kind, needs_sample=False, gate="analysis", ent
 
 
 TOOLS: dict[str, Tool] = {
-    # ---- analysis: synchronous (5) ----
+    # ---- analysis: synchronous (4) ----
     "binwalk_scan": _tool("binwalk_scan", "binwalk 签名扫描（不做提取）", ("binwalk", "-B", "--quiet"), "sync", True),
     "pngcheck": _tool("pngcheck", "校验 PNG 结构", ("pngcheck", "-v"), "sync", True),
     "zsteg_check": _tool("zsteg_check", "PNG/BMP 隐写检测", ("zsteg",), "sync", True),
-    "one_gadget": _tool("one_gadget", "查找 libc one-gadget", ("one_gadget",), "sync", True),
     "checksec": _tool("checksec", "ELF 硬化属性（PIE/NX/RELRO/Canary；DYN 无 INTERP 记为 shared object）", ("__checksec__",), "sync", True),
     # ---- offensive: background (16) ----
     "ropgadget_scan": _tool("ropgadget_scan", "ROP gadget 扫描", ("/opt/venvs/pwn/bin/ROPgadget", "--binary"), "job", True),
@@ -112,7 +113,13 @@ def visible_tools() -> list[Tool]:
     return out
 
 
+STATIC_TOOLS = frozenset({"binwalk_scan", "pngcheck", "zsteg_check", "checksec"})
+INPUT_FD = "/proc/self/fd/0"
+
+
 def _available(t: Tool) -> bool:
+    if t.kind == "sync" and shutil.which("prlimit") is None:
+        return False
     if t.tool_id == "checksec":
         return shutil.which("readelf") is not None
     return shutil.which(t.entry) is not None
@@ -131,14 +138,22 @@ def list_tools() -> list[dict]:
     ]
 
 
-def _checksec(path: Path) -> dict:
-    def run(args):
-        return subprocess.run(args, capture_output=True, text=True, timeout=SYNC_TIMEOUT).stdout
-
-    segments = run(["readelf", "-lW", str(path)])
-    header = run(["readelf", "-hW", str(path)])
-    dynamic = run(["readelf", "-dW", str(path)])
-    symbols = run(["readelf", "-sW", str(path)])
+async def _checksec(stream) -> dict:
+    if stream.read(4) != b"\x7fELF":
+        return {"error": "expected an ELF sample", "policy_reason": "invalid_format"}
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + SYNC_TIMEOUT
+    fields = []
+    for flag in ("-lW", "-hW", "-dW", "-sW"):
+        remaining = deadline - loop.time()
+        if remaining <= 0:
+            return {"timed_out": True, "truncated": False, "output": ""}
+        stream.seek(0)
+        result = await run_native(("readelf", flag, INPUT_FD), stream, timeout=remaining)
+        if result["exit_code"] or result["timed_out"] or result["truncated"]:
+            return result
+        fields.append(result["output"])
+    segments, header, dynamic, symbols = fields
 
     # Type 行只出现在 -hW；PIE 需要同时是 DYN 且带 INTERP 段。
     type_line = next((ln for ln in header.splitlines() if ln.strip().startswith("Type:")), "")
@@ -157,7 +172,7 @@ def _checksec(path: Path) -> dict:
     relro = "GNU_RELRO" in segments
     bind_now = "BIND_NOW" in dynamic or ("FLAGS_1" in dynamic and "NOW" in dynamic)
     canary = "__stack_chk_fail" in symbols
-    return {
+    return {"result": {
         "pie": pie,
         "shared_object": is_dyn and not has_interp,
         "nx": nx,
@@ -165,30 +180,27 @@ def _checksec(path: Path) -> dict:
         "bind_now": bind_now,
         "relro_full": relro and bind_now,
         "canary": canary,
-    }
+    }}
 
 
-def _run_sync(t: Tool, args: list[str]) -> dict:
-    if t.needs_sample and not args:
-        return {"error": "sample required"}
-    sample = None
-    if t.needs_sample:
-        sample = SAMPLES / args[0]
-        if not sample.is_file():
-            return {"error": f"sample not found: {args[0]}"}
-        args = args[1:]
-    if t.tool_id == "checksec":
-        return {"tool_id": t.tool_id, "result": _checksec(sample)}
-    argv = list(t.argv) + ([str(sample)] if sample else []) + args
+async def _run_sync(tool_id: str, args: list[str]) -> dict:
+    if not isinstance(tool_id, str) or tool_id not in STATIC_TOOLS:
+        return {"error": "unknown or unavailable sync tool", "policy_reason": "unknown_tool"}
+    if not isinstance(args, list) or len(args) != 1 or not isinstance(args[0], str):
+        return {"error": "exactly one sample path is required", "policy_reason": "invalid_arguments"}
     try:
-        proc = subprocess.run(argv, capture_output=True, timeout=SYNC_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        return {"tool_id": t.tool_id, "timed_out": True, "output": "", "truncated": False}
-    out = (proc.stdout + proc.stderr).decode("utf-8", "replace")
-    truncated = len(out.encode()) > SYNC_LIMIT
-    if truncated:
-        out = out.encode()[:SYNC_LIMIT].decode("utf-8", "replace")
-    return {"tool_id": t.tool_id, "exit_code": proc.returncode, "output": out, "truncated": truncated}
+        stream = open_input(SAMPLES, args[0])
+    except (OSError, ValueError):
+        return {"error": "expected a readable regular file inside samples/", "policy_reason": "invalid_sample"}
+    with stream:
+        tool = TOOLS[tool_id]
+        if not _available(tool):
+            return {"error": "required inspection executable is unavailable"}
+        if tool_id == "checksec":
+            result = await _checksec(stream)
+        else:
+            result = await run_native((*tool.argv, INPUT_FD), stream, timeout=SYNC_TIMEOUT)
+    return {"tool_id": tool_id, **result}
 
 
 # ---- job management -------------------------------------------------------
@@ -412,12 +424,9 @@ def cli(argv: list[str]) -> int:
         if not rest:
             print(json.dumps({"error": "usage: ctf-tools run <id> [args...]"}))
             return 2
-        t = TOOLS.get(rest[0])
-        if t is None or t.kind != "sync" or (t.gate == "offensive" and not OFFENSIVE):
-            print(json.dumps({"error": "unknown or unavailable sync tool", "tool_id": rest[0]}))
-            return 2
-        print(json.dumps(_run_sync(t, rest[1:])))
-        return 0
+        result = asyncio.run(_run_sync(rest[0], rest[1:]))
+        print(json.dumps(result))
+        return 2 if "policy_reason" in result else 0
     if cmd == "job-start":
         if not rest:
             print(json.dumps({"error": "usage: ctf-tools job-start <id> [args...]"}))
@@ -450,14 +459,11 @@ def register(server) -> None:
         return list_tools()
 
     @server.tool(annotations=annotations)
-    def ctf_run_tool(tool_id: str, args: list[str] | None = None) -> dict:
-        """运行同步入口；15 秒硬超时，32 KiB 预览。sample 为 challenges 下的相对路径。"""
-        t = TOOLS.get(tool_id)
-        if t is None or t.kind != "sync" or (t.gate == "offensive" and not OFFENSIVE):
-            raise ValueError("unknown or unavailable sync tool")
-        return _run_sync(t, list(args or []))
+    async def ctf_run_tool(tool_id: str, args: list[str] | None = None) -> dict:
+        """运行只读检查。args 必须仅含一条相对于 samples 的路径。"""
+        return await _run_sync(tool_id, args if args is not None else [])
 
-    @server.tool(annotations=annotations)
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=False, openWorldHint=True))
     def ctf_job_start(tool_id: str, args: list[str] | None = None) -> dict:
         """提交后台任务，立即返回 job_id；ADT_CTF_JOB_MAX 限制并发，超限返回 busy。"""
         return submit(tool_id, list(args or []))

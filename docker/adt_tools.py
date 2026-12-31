@@ -91,25 +91,32 @@ def adt_list_tools() -> List[ToolEntry]:
     ]
 
 
-def open_input(root, sample):
+def sample_parts(sample):
+    if not isinstance(sample, str) or any(char in sample for char in ("\\", ":", "\0")):
+        raise ValueError("expected a relative path inside samples/")
     path = Path(sample)
     if not path.parts or path.is_absolute() or ".." in path.parts:
         raise ValueError("expected a relative path inside samples/")
+    return path.parts
+
+
+def open_input(root, sample):
+    parts = sample_parts(sample)
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     with ExitStack() as stack:
         parent = os.open(root, directory_flags)
         stack.callback(os.close, parent)
-        for part in path.parts[:-1]:
+        for part in parts[:-1]:
             parent = os.open(part, directory_flags, dir_fd=parent)
             stack.callback(os.close, parent)
-        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
     if not stat.S_ISREG(os.fstat(fd).st_mode):
         os.close(fd)
         raise ValueError("expected a regular sample file")
     return os.fdopen(fd, "rb", buffering=0)
 
 
-async def run_native(argv, stdin) -> CommandResult:
+async def run_native(argv, stdin, *, timeout=None) -> CommandResult:
     # Bound parser memory independently of the JVM in the same container.
     proc = await asyncio.create_subprocess_exec(
         "prlimit", "--as=536870912", "--", *argv, stdin=stdin,
@@ -128,7 +135,7 @@ async def run_native(argv, stdin) -> CommandResult:
 
     timed_out = False
     try:
-        await asyncio.wait_for(collect(), TIMEOUT)
+        await asyncio.wait_for(collect(), TIMEOUT if timeout is None else timeout)
     except asyncio.TimeoutError:
         timed_out = True
     finally:
