@@ -9,7 +9,7 @@ import re
 MANIFEST = "SHA256SUMS"
 CLIENT_FILES = (
     "scripts/analyze_offline.py", "scripts/kali_evidence.py", "scripts/sample_info.py",
-    "scripts/verify_windows_bundle.py", "scripts/offline_ui.py", "scripts/benchmark_offline.py",
+    "scripts/verify_windows_bundle.py", "scripts/offline_ui.py", "scripts/benchmark_offline.py", "scripts/offline_acceptance.py",
     "scripts/offline_ui_static/index.html", "scripts/offline_ui_static/app.css",
     "scripts/offline_ui_static/app.js", "LICENSE",
     "scripts/compare_manifests.py", "scripts/manifest_review.html",
@@ -29,7 +29,8 @@ libffi-8.dll libssl-3.dll libtommath.dll sqlite3.dll python314.zip python314._pt
 EXPECTED = set(CLIENT_FILES) | {"python/" + name for name in PYTHON_FILES} | {
     "README.md", "SOURCES.json", "analyze.cmd", "verify.cmd", "open-ui.cmd", "benchmark.cmd",
     "sample-info.cmd", "compare-manifests.cmd", "manifest-history.cmd",
-    "examples/problem.txt", "examples/transfer.log",
+    "examples/problem.txt", "examples/transfer.log", "examples/topic.txt", "examples/binary.txt",
+    "examples/header.elf", "acceptance.cmd",
 }
 
 

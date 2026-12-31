@@ -28,6 +28,10 @@
 
 端口占用时，可在两个窗口分别设置 `$env:QWEN4_PORT='18081'` 再执行 start 和 check。端口取值为 1 至 65535，仅监听 IPv4 回环地址。从同样设置了 `QWEN4_PORT` 的窗口启动项目客户端，分析界面、CLI 与基准会使用该回环端口。校验失败时从可信副本恢复文件，或在新目录重新准备。启动异常请查看 `state\端口号\engine.log`，日志和运行配置仅保留在本机。
 
+启动器以 Strata 的 `--offline` 模式运行，关闭运行时的远程图片读取和外部工具启动。要测服务进程从启动到回环 API 就绪的时间，运行 `.\model.cmd measure-start`。它在系统分配的空闲回环端口启动临时实例，校验该进程的就绪记录和模型列表，然后退出。测量期间模型保持未加载。
+
+已有完成准备的 `runtime` 目录时，可将 `QWEN4_RUNTIME` 设为它的完整路径，再用当前启动器运行 `verify`、`measure-start` 或 `start`。该变量用于复用现有文件。`prepare` 在清除该变量后执行。
+
 ## 文件来源和本机验证
 
 - [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) 和 [Unsloth GGUF](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/85a51187d937d87d799be9a10fa30732ee31432c) 采用 Apache-2.0。模型在本地由 Strata 拆成 40 层主干、原生 MTP、稠密参数包和分词器。第二片沿用共享的 Q4_K_XL 文件名，提供 IQ4_NL PLE 表。视觉组件为 mmproj-BF16。

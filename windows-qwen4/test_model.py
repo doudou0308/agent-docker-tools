@@ -2,9 +2,10 @@
 import json
 import os
 import tempfile
+from time import monotonic
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import model
@@ -169,6 +170,25 @@ class ModelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 model.check()
             req.assert_called_once_with("models")
+
+
+    def test_owned_startup_ready_record_and_offline_command(self):
+        model.RUNTIME.mkdir()
+        (model.RUNTIME / "SHA256SUMS").touch()
+        command, _, _ = model.server_command(0, self.root)
+        self.assertIn("--offline", command)
+        self.assertEqual(command[command.index("--port") + 1], "0")
+
+        readiness = self.root / "ready.json"
+        data = {"pid": 4321, "bound_host": "127.0.0.1", "bound_port": 45123, "model_id": model.MODEL,
+                "api_state": "ready", "model_state": "unloaded"}
+        readiness.write_text(json.dumps(data), encoding="utf-8")
+        owned = Mock(pid=4321)
+        owned.poll.return_value = None
+        self.assertEqual(model.wait_for_ready(owned, readiness, monotonic() + 1), data)
+        owned.pid = 4322
+        with self.assertRaisesRegex(ValueError, "does not identify"):
+            model.wait_for_ready(owned, readiness, monotonic() + 1)
 
 
 if __name__ == "__main__":

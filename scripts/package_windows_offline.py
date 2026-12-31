@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import struct
 from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
@@ -57,6 +58,7 @@ def write_launchers(stage):
     for name, script, arguments in (
         ("analyze.cmd", "analyze_offline.py", "%*"),
         ("benchmark.cmd", "benchmark_offline.py", "%*"),
+        ("acceptance.cmd", "offline_acceptance.py", "%*"),
         ("sample-info.cmd", "sample_info.py", "%*"),
         ("compare-manifests.cmd", "compare_manifests.py", "%*"),
         ("manifest-history.cmd", "manifest_history.py", "%*"),
@@ -83,6 +85,18 @@ def write_example(stage):
         "所列校验值是前四位，原始文件未提供。\n",
         encoding="utf-8",
     )
+    (examples / "topic.txt").write_text(
+        "题面只给出仓库地图和两处标注。概括需要核对的标注，以及题面还缺少什么信息。\n",
+        encoding="utf-8",
+    )
+    (examples / "binary.txt").write_text(
+        "附件是合成的文件头样本。请根据材料核对 ELF 位数、字节序与架构。\n",
+        encoding="utf-8",
+    )
+    # ELF64, little-endian, relocatable x86-64 header without a body.
+    ident = b"\x7fELF" + bytes([2, 1, 1]) + bytes(9)
+    header = struct.pack("<HHIQQQIHHHHHH", 1, 62, 1, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0)
+    (examples / "header.elf").write_bytes(ident + header)
 
 
 def main():

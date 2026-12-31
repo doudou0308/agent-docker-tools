@@ -80,7 +80,7 @@ class OfflineUiTests(unittest.TestCase):
         self.assertEqual(result["files"], [{"name": sample.name, "size": 4}])
 
     def test_prompt_and_optional_clues(self):
-        with patch.object(client, "run_analysis", return_value="初读报告") as run:
+        with patch.object(client, "run_analysis", return_value=("初读报告", None)) as run:
             result = self.request("/api/analyze", {"prompt": "整理题意"})
             self.assertFalse(result["partial"])
             self.assertEqual(result["report"], "初读报告")
@@ -92,7 +92,7 @@ class OfflineUiTests(unittest.TestCase):
         sample = self.root / "样本.txt"
         sample.write_bytes(b"demo")
         with patch.object(client, "cross_check") as check, patch.object(
-            client, "analyze", return_value={"summary": "初读", "inferences": [], "checks": []}
+            client, "analyze", return_value={"summary": {"text": "初读", "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []}
         ):
             result = self.request("/api/analyze", {
                 "prompt": "核对内容", "workspace": str(self.root),
@@ -107,7 +107,7 @@ class OfflineUiTests(unittest.TestCase):
         sample = self.root / "broken.zip"
         content = b"PK\x03\x04"
         sample.write_bytes(content)
-        with patch.object(client, "analyze", return_value={"summary": "初读", "inferences": [], "checks": []}):
+        with patch.object(client, "analyze", return_value={"summary": {"text": "初读", "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []}):
             result = self.request("/api/analyze", {
                 "prompt": "核对附件目录", "workspace": str(self.root), "samples": [sample.name],
             })
@@ -120,7 +120,7 @@ class OfflineUiTests(unittest.TestCase):
         sample.write_bytes(b"demo")
         payload = {"prompt": "核对内容", "workspace": str(self.root), "samples": [sample.name]}
         with patch.object(client, "cross_check", side_effect=ValueError("复核不可用")) as check, patch.object(
-            client, "analyze", return_value={"summary": "初读", "inferences": [], "checks": []}
+            client, "analyze", return_value={"summary": {"text": "初读", "evidence_refs": ["P1.text"]}, "inferences": [], "checks": []}
         ):
             self.request("/api/analyze", dict(payload, kali="false"), status=400)
             self.request("/api/analyze", dict(payload, kali=True, samples=[]), status=400)
@@ -138,11 +138,12 @@ class OfflineUiTests(unittest.TestCase):
             response = http.return_value.getresponse.return_value
             response.status = 503
             response.read.return_value = json.dumps({"error": {"message": message}}).encode()
-            error = self.request("/api/analyze", payload, status=502)
-            self.assertIn("还差 2800 MiB", error["error"])
-            self.assertNotIn("report", error)
+            partial = self.request("/api/analyze", payload)
+            self.assertIn("还差 2800 MiB", partial["report"])
+            self.assertTrue(partial["modelFailed"])
+            self.assertEqual(partial["evidence"]["records"]["P1"]["text"], payload["prompt"])
             http.assert_called_once()
-        with patch.object(client, "run_analysis", return_value="第二次报告"):
+        with patch.object(client, "run_analysis", return_value=("第二次报告", None)):
             self.assertEqual(self.request("/api/analyze", payload)["report"], "第二次报告")
 
     def test_invalid_input_and_model_error_release_lock(self):
