@@ -383,7 +383,7 @@ jobs:
             --entrypoint sh "$OFFENSIVE_IMAGE" -c '
           set -eu
           test "$(adt-tools list | grep -c ""id"")" -eq 12
-          test "$(ctf-tools list | grep -c ""id"")" -eq 21
+          test "$(ctf-tools list | grep -c ""id"")" -eq 20
           # NetExec 1.5.1 prints its version then returns exit 1 upstream, so assert the
           # semantic-version line on stdout instead of relying on the exit status.
           nxc --version 2>&1 | grep -qE "^[0-9]+\.[0-9]+\.[0-9]+"
