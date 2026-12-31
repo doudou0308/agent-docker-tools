@@ -250,7 +250,7 @@ async def job_smoke(client):
     print("MCP job fixture: running → 8 KiB tail → busy → finished exit=0 → 32 KiB pages → EOF", flush=True)
 
 
-def timeout_smoke():
+async def timeout_smoke():
     backend = load_ctf_tools()
     require(backend.SYNC_TIMEOUT == 15, "Unexpected sync timeout configuration")
     fixture = backend._tool(
@@ -259,7 +259,7 @@ def timeout_smoke():
     )
     started = time.monotonic()
     with patch.dict(backend.TOOLS, {"pngcheck": fixture}):
-        result = asyncio.run(backend._run_sync("pngcheck", ["tiny.png"]))
+        result = await backend._run_sync("pngcheck", ["tiny.png"])
     elapsed = time.monotonic() - started
     require(
         result.get("timed_out") is True and result.get("exit_code") != 0 and result.get("output") == "",
@@ -355,7 +355,7 @@ async def mcp_smoke():
     except RuntimeError as error:
         failures.append(str(error))
     try:
-        timeout_smoke()
+        await timeout_smoke()
     except RuntimeError as error:
         failures.append(str(error))
     require(not failures, "\n".join(failures))
