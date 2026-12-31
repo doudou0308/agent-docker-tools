@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,7 +17,7 @@ class OfflineAcceptanceTests(unittest.TestCase):
             examples.mkdir()
             (examples / "topic.txt").write_text("概括两份材料的差异。", encoding="utf-8")
             output = bundle / "results"
-            with patch("scripts.offline_acceptance.verify", return_value=62), patch(
+            with redirect_stdout(StringIO()), patch("scripts.offline_acceptance.verify", return_value=62), patch(
                 "scripts.offline_acceptance.lookup_model", return_value={}
             ), patch("scripts.analyze_offline.request_json", side_effect=RuntimeError("模型请求超时")) as request:
                 self.assertFalse(run_acceptance(bundle, output))
