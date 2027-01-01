@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "${1:?pass the standalone package directory}"
-compose=(docker compose -f compose.offline.yml)
+compose=(docker compose -f docker/compose/offline.yml)
 runner=(run --rm -T --user "$(id -u):$(id -g)" offline)
 
 "${compose[@]}" config --quiet

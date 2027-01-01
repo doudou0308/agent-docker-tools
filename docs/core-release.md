@@ -71,8 +71,8 @@ python3 scripts/manifest_history.py v1.jsonl v2.jsonl v3.jsonl --format html --o
 要在无网络的容器里检查同一个文件，先构建独立的离线镜像。构建会下载 Python、`file` 和 Debian 基础镜像。运行命令把样本和脚本挂载为只读，并在退出时移除容器。
 
 ~~~sh
-docker compose -f compose.offline.yml build offline
-docker compose -f compose.offline.yml run --rm -T --user "$(id -u):$(id -g)" offline \
+docker compose -f docker/compose/offline.yml build offline
+docker compose -f docker/compose/offline.yml run --rm -T --user "$(id -u):$(id -g)" offline \
   --identify --output /reports/adt-example.json /samples/adt-example.txt
 cat ctf-solutions/adt-example.json
 ~~~
@@ -112,7 +112,7 @@ ssh -N -L 127.0.0.1:8766:127.0.0.1:8766 user@docker-host
 本地进程需要调试时，使用覆盖文件增加 `SYS_PTRACE`。
 
 ~~~sh
-docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240
+docker compose -f docker-compose.yml -f docker/compose/debug.yml up --wait --wait-timeout 240
 ~~~
 
 ### 以非 root 用户运行
@@ -122,7 +122,7 @@ Linux 上用非零 UID 和有权读样本及脚本、写报告的 GID 启动。�
 ~~~sh
 mkdir -p ctf-solutions
 export ADT_UID="$(id -u)" ADT_GID="$(id -g)"
-export COMPOSE_FILE=docker-compose.yml:compose.hardened.yml
+export COMPOSE_FILE=docker-compose.yml:docker/compose/hardened.yml
 docker compose up --build --wait --wait-timeout 240
 ~~~
 

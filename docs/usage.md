@@ -213,8 +213,8 @@ sha256sum -c "$archive.sha256" && docker image load -i "$archive"
 首次构建需要访问基础镜像和 Debian 包源。运行时使用 `network_mode: none`，样本和脚本只读。下例使用本页开头的 `hello.txt`，以 Linux 宿主机用户身份写入报告，命令结束后自动移除容器。
 
 ~~~sh
-docker compose -f compose.offline.yml build offline
-docker compose -f compose.offline.yml run --rm -T --user "$(id -u):$(id -g)" offline \
+docker compose -f docker/compose/offline.yml build offline
+docker compose -f docker/compose/offline.yml run --rm -T --user "$(id -u):$(id -g)" offline \
   --identify --output /reports/hello.json /samples/hello.txt
 cat ctf-solutions/hello.json
 ~~~
@@ -390,7 +390,7 @@ GitHub 直连受限时，可以使用能提供对应原始发行文件的可信�
 ~~~sh
 mkdir -p ctf-solutions
 export ADT_UID="$(id -u)" ADT_GID="$(id -g)"
-export COMPOSE_FILE=docker-compose.yml:compose.hardened.yml
+export COMPOSE_FILE=docker-compose.yml:docker/compose/hardened.yml
 docker compose up --build --wait --wait-timeout 240
 docker compose exec -T agent file /root/challenges/hello.txt
 ~~~
@@ -402,7 +402,7 @@ docker compose exec -T agent file /root/challenges/hello.txt
 需要将调试器附加到核心容器进程时，单独加载调试覆盖文件以增加 `SYS_PTRACE`。
 
 ~~~sh
-docker compose -f docker-compose.yml -f docker-compose.debug.yml up --wait --wait-timeout 240
+docker compose -f docker-compose.yml -f docker/compose/debug.yml up --wait --wait-timeout 240
 ~~~
 
 宿主机上导入 `scripts.rexec` 后，`sh(command)` 返回合并后的文本。用 `run(command)` 可分别读取 `stdout`、`stderr` 和 `returncode`。每个输出流预览最多保留 32 KiB 的输入字节。超出时 `truncated` 为 `True`，`output_files` 提供宿主机临时日志路径，CLI 也会打印路径。用完日志后可删除对应文件。

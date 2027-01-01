@@ -1,10 +1,10 @@
 **
 !Dockerfile
-!Dockerfile.offline
 !Dockerfile.ctf
 !LICENSE
 !docker/
 docker/**
+!docker/Dockerfile.offline
 !docker/adt_tools.py
 !docker/entrypoint.sh
 !docker/healthcheck.py

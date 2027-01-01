@@ -36,9 +36,9 @@ jobs:
       - run: bash tests/test_shutdown.sh
       - run: |
           docker compose config --quiet
-          docker compose -f docker-compose.yml -f docker-compose.debug.yml config --quiet
-          docker compose -f docker-compose.yml -f compose.hardened.yml config --quiet
-          docker compose -f compose.offline.yml config --quiet
+          docker compose -f docker-compose.yml -f docker/compose/debug.yml config --quiet
+          docker compose -f docker-compose.yml -f docker/compose/hardened.yml config --quiet
+          docker compose -f docker/compose/offline.yml config --quiet
 
   checks-windows:
     runs-on: windows-latest
@@ -186,10 +186,10 @@ jobs:
       - name: Compare core and offline reports
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core"
-          docker compose -f compose.offline.yml build offline
+          docker compose -f docker/compose/offline.yml build offline
           docker compose exec -T agent python3 /root/scripts/sample_info.py \
             --identify /root/challenges/sample.txt > "$RUNNER_TEMP/core-report.json"
-          docker compose -f compose.offline.yml run --rm -T offline \
+          docker compose -f docker/compose/offline.yml run --rm -T offline \
             --identify /samples/sample.txt > "$RUNNER_TEMP/offline-report.json"
           diff -u "$RUNNER_TEMP/core-report.json" "$RUNNER_TEMP/offline-report.json"
       - name: Check clean shutdown
@@ -206,7 +206,7 @@ jobs:
       - name: Check debug override
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core"
-          export COMPOSE_FILE="$COMPOSE_FILE:docker-compose.debug.yml"
+          export COMPOSE_FILE="$COMPOSE_FILE:docker/compose/debug.yml"
           docker compose down
           docker compose up --no-build --wait --wait-timeout 240
           container=$(docker compose ps -q agent)
@@ -219,7 +219,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/agent-docker-tools-core"
           docker compose down
-          export COMPOSE_FILE="$COMPOSE_FILE:compose.hardened.yml"
+          export COMPOSE_FILE="$COMPOSE_FILE:docker/compose/hardened.yml"
           export ADT_UID="$(id -u)" ADT_GID="$(id -g)"
           export ADT_MEM_LIMIT=1500m ADT_GHIDRA_MEM=768m
           mkdir -p ctf-solutions/hardened
